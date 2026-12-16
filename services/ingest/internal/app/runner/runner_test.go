@@ -130,8 +130,26 @@ func TestRetryAfterLongerThanBackoff(t *testing.T) {
 		{},
 	}}
 	r.Run(ctx, []Job{{Poller: p, Interval: 30 * time.Second}})
-	if clk.sleeps[0] != 20*time.Minute {
-		t.Fatalf("Retry-After harus dihormati, jeda %v", clk.sleeps[0])
+	if clk.sleeps[0] != 22*time.Minute {
+		t.Fatalf("Retry-After harus dihormati dengan kelonggaran 10%%, jeda %v", clk.sleeps[0])
+	}
+}
+
+// Jitter ke bawah tidak boleh membuat percobaan ulang tiba sebelum blokir
+// sumber berakhir (temuan 16 Des 2026: 5m0s dicoba lagi 19 detik terlalu cepat).
+func TestJitterNeverShortensRetryAfter(t *testing.T) {
+	for _, u := range []float64{0, 0.5, 0.999} {
+		clk := &fakeClock{now: time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)}
+		r, _ := newRunner(clk)
+		r.opt.Rand = func() float64 { return u }
+		ctx, cancel := context.WithCancel(context.Background())
+		p := &scriptPoller{name: "uji", clock: clk, cancel: cancel, steps: []step{
+			{err: &ports.RetryAfterError{Status: 429, After: 5 * time.Minute}}, {},
+		}}
+		r.Run(ctx, []Job{{Poller: p, Interval: 30 * time.Second}})
+		if clk.sleeps[0] < 330*time.Second {
+			t.Errorf("u=%v: jeda %v lebih singkat dari Retry-After + 10%%", u, clk.sleeps[0])
+		}
 	}
 }
 

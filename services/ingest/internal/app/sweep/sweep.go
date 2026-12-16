@@ -37,7 +37,8 @@ type Options struct {
 	// Retries adalah jumlah putaran ulang untuk kode yang gagal, di akhir sapuan.
 	Retries int
 	// PauseAfter kegagalan beruntun membuat sapuan dijeda (sumber kemungkinan
-	// sedang mati); jedanya naik eksponensial dari PauseBase sampai PauseMax.
+	// sedang mati); jedanya naik eksponensial dari PauseBase sampai PauseMax
+	// selama belum ada kode yang berhasil diambil, lalu kembali ke PauseBase.
 	PauseAfter          int
 	PauseBase, PauseMax time.Duration
 	// Limit membatasi jumlah kode per sapuan (0 = semua), untuk rekaman dan uji.
@@ -117,6 +118,10 @@ type Sweeper struct {
 
 	etag map[string]string // validator terakhir per kode
 	seen map[string]string // hash isi terakhir yang terbit per kode
+
+	// pauseStreak adalah jumlah jeda sejak kode terakhir yang berhasil diambil.
+	// Hanya disentuh goroutine Sweep.
+	pauseStreak int
 
 	mu     sync.Mutex
 	status Status
@@ -379,6 +384,7 @@ func (s *Sweeper) count(p *Progress, code string, out outcome, err error, lastRo
 		return
 	}
 	st.ConsecutiveFailures = 0
+	s.pauseStreak = 0
 }
 
 // maybePause menjeda sapuan bila sumber meminta melambat atau kegagalan
@@ -397,9 +403,9 @@ func (s *Sweeper) maybePause(ctx context.Context, p *Progress, err error) error 
 	}
 	s.mu.Lock()
 	p.Pauses++
-	pauses := p.Pauses
 	s.mu.Unlock()
-	d := schedule.Next(s.opts.PauseBase, pauses-1, s.opts.PauseMax, retryAfter)
+	s.pauseStreak++
+	d := schedule.Next(s.opts.PauseBase, s.pauseStreak-1, s.opts.PauseMax, retryAfter)
 	until := s.clock.Now().Add(d)
 	s.update(func(st *Status) { st.PausedUntil = until.UTC() })
 	s.log.Warn("sapuan dijeda", slog.Duration("pause", d), slog.Int("consecutive_failures", consecutive), slog.Any("error", err))

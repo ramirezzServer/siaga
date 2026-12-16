@@ -19,13 +19,24 @@ func TestNext(t *testing.T) {
 		{"dibatasi maxBackoff", 30 * s, 20, 10 * time.Minute, 0, 10 * time.Minute},
 		{"overflow tidak terjadi", 30 * s, 1_000_000, 10 * time.Minute, 0, 10 * time.Minute},
 		{"maxBackoff lebih kecil dari interval", time.Hour, 2, time.Minute, 0, time.Hour},
-		{"Retry-After lebih lama", 30 * s, 1, 10 * time.Minute, 5 * time.Minute, 5 * time.Minute},
+		{"Retry-After lebih lama", 30 * s, 1, 10 * time.Minute, 5 * time.Minute, 330 * s},
 		{"Retry-After lebih singkat diabaikan", 30 * s, 2, 10 * time.Minute, 10 * s, 120 * s},
 		{"Retry-After ekstrem dibatasi", 30 * s, 0, 10 * time.Minute, 48 * time.Hour, MaxRetryAfter},
 	}
 	for _, c := range cases {
 		if got := Next(c.interval, c.failures, c.maxBackoff, c.retryAfter); got != c.ok {
 			t.Errorf("%s: Next = %v, ingin %v", c.name, got, c.ok)
+		}
+	}
+}
+
+func TestRetryDelay(t *testing.T) {
+	for in, want := range map[time.Duration]time.Duration{
+		-time.Second: 0, 0: 0, 10 * time.Second: 11 * time.Second, 5 * time.Minute: 330 * time.Second,
+		59 * time.Minute: MaxRetryAfter, 48 * time.Hour: MaxRetryAfter,
+	} {
+		if got := RetryDelay(in); got != want {
+			t.Errorf("RetryDelay(%v) = %v, ingin %v", in, got, want)
 		}
 	}
 }

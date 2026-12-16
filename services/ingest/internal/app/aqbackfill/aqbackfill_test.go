@@ -278,7 +278,7 @@ func TestRunPagesAndRetries(t *testing.T) {
 		t.Fatalf("22 %+v", s22)
 	}
 	// Jeda: Retry-After 45 dtk dihormati, lalu 20 dtk; 500 → 10, 20 dtk; 401 tidak diulang.
-	if want := []time.Duration{45 * time.Second, 20 * time.Second, 10 * time.Second, 20 * time.Second}; fmt.Sprint(clk.sleeps) != fmt.Sprint(want) {
+	if want := []time.Duration{49500 * time.Millisecond, 20 * time.Second, 10 * time.Second, 20 * time.Second}; fmt.Sprint(clk.sleeps) != fmt.Sprint(want) {
 		t.Fatalf("jeda %v", clk.sleeps)
 	}
 

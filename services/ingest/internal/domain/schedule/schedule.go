@@ -9,11 +9,27 @@ import "time"
 // salah format) tidak menghentikan konektor terlalu lama.
 const MaxRetryAfter = time.Hour
 
+// retryAfterMarginDiv menambah 1/retryAfterMarginDiv (10%) di atas Retry-After.
+const retryAfterMarginDiv = 10
+
+// RetryDelay mengembalikan jeda untuk permintaan Retry-After: lamanya ditambah
+// kelonggaran 10%, dibatasi MaxRetryAfter; 0 bila sumber tidak memintanya.
+// Tanpa kelonggaran, percobaan ulang tiba beberapa detik sebelum blokir
+// berakhir bila jam monotonik laptop berjalan lebih cepat daripada jam sumber
+// (WSL2, ADR 0031), lalu dihitung sebagai kegagalan baru.
+func RetryDelay(retryAfter time.Duration) time.Duration {
+	if retryAfter <= 0 {
+		return 0
+	}
+	retryAfter = min(retryAfter, MaxRetryAfter)
+	return min(retryAfter+retryAfter/retryAfterMarginDiv, MaxRetryAfter)
+}
+
 // Next mengembalikan jeda sebelum polling berikutnya.
 //   - failures = jumlah kegagalan berturut-turut (0 bila polling terakhir sukses);
 //   - jeda gagal = interval * 2^failures, dibatasi maxBackoff tetapi tidak
 //     pernah kurang dari interval;
-//   - retryAfter dari sumber dihormati bila lebih lama, dibatasi MaxRetryAfter.
+//   - retryAfter dari sumber dihormati bila lebih lama (lihat RetryDelay).
 func Next(interval time.Duration, failures int, maxBackoff, retryAfter time.Duration) time.Duration {
 	d := interval
 	for i := 0; i < failures && d < maxBackoff; i++ {
@@ -21,7 +37,7 @@ func Next(interval time.Duration, failures int, maxBackoff, retryAfter time.Dura
 	}
 	d = min(d, maxBackoff)
 	d = max(d, interval)
-	return max(d, min(retryAfter, MaxRetryAfter))
+	return max(d, RetryDelay(retryAfter))
 }
 
 // Jitter menggeser d secara acak dalam rentang ±frac*d. u adalah bilangan acak

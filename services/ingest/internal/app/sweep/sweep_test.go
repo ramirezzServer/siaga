@@ -250,8 +250,32 @@ func TestFailuresPauseAndRetryAfter(t *testing.T) {
 		"A": {{err: &ports.RetryAfterError{Status: 503, After: 5 * time.Minute}}, {body: "ok:1"}},
 		"B": {{body: "ok:1"}},
 	})
-	if p, _ := r.s.Sweep(t.Context()); p.Published != 2 || len(r.clock.sleeps) != 1 || r.clock.sleeps[0] != 5*time.Minute {
+	if p, _ := r.s.Sweep(t.Context()); p.Published != 2 || len(r.clock.sleeps) != 1 || r.clock.sleeps[0] != 330*time.Second {
 		t.Fatalf("%+v jeda %v", p, r.clock.sleeps)
+	}
+}
+
+// Jeda tidak menumpuk sepanjang sapuan: setelah ada kode yang berhasil, blokir
+// berikutnya dijeda selama yang diminta sumber, bukan 2, 4, 8, … menit.
+func TestPauseResetsAfterSuccess(t *testing.T) {
+	limited := func() reply { return reply{err: &ports.RetryAfterError{Status: 429, After: 30 * time.Second}} }
+	codes := []string{"A", "B", "C", "D", "E", "F", "G"}
+	replies := map[string][]reply{}
+	for i, c := range codes {
+		replies[c] = []reply{{body: "ok:1"}}
+		if i%2 == 0 {
+			replies[c] = []reply{limited(), {body: "ok:1"}}
+		}
+	}
+	r := newRig(t, codes, replies)
+	p, err := r.s.Sweep(t.Context())
+	if err != nil || p.Published != len(codes) || p.Pauses != 4 {
+		t.Fatalf("%+v %v", p, err)
+	}
+	for i, d := range r.clock.sleeps {
+		if d != time.Minute {
+			t.Errorf("jeda ke-%d = %v, ingin 1 menit", i+1, d)
+		}
 	}
 }
 

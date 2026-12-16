@@ -274,7 +274,8 @@ func (r *Runner) loop(ctx context.Context, j Job) {
 			retryAfter = ra.After
 		}
 		next := schedule.Next(j.Interval, st.ConsecutiveFailures, r.opt.MaxBackoff, retryAfter)
-		next = schedule.Jitter(next, r.opt.JitterFrac, r.opt.Rand())
+		// Jitter tidak boleh memotong jeda yang diminta sumber.
+		next = max(schedule.Jitter(next, r.opt.JitterFrac, r.opt.Rand()), schedule.RetryDelay(retryAfter))
 		if err := r.clock.Sleep(ctx, next); err != nil {
 			return
 		}

@@ -8,6 +8,17 @@ Fase 0 sampai 1e-3c-3 ter-commit dan terverifikasi, termasuk fix dokumen CAP bas
 
 Irisan 2a dipecah: **2a-1** kontrak dan core-api baca publik (selesai, `0d4d20e`), **2a-2** status sumber data yang tahan restart (`/v1/sources`; temuan 1f-1; irisan ini), **2a-3** core-api di cluster (image, manifest, Tilt, NetworkPolicy, OpenTelemetry, ukur RAM dan p95 dengan k6).
 
+### Fix: ingest diblokir BMKG (HTTP 429, ADR 0031)
+
+Temuan 16 Des 2026 saat semua layanan dinyalakan lagi setelah mati sejak 25 Nov. BMKG memblokir IP ±5 menit berulang kali selama sapuan prakiraan, dan gempa serta CAP ikut terblokir. Keputusan dan bukti lengkap di ADR 0031.
+
+- Anggaran BMKG 55 → 45/menit (sapuan 50 → 40/menit), bisa diatur lewat `INGEST_BMKG_PER_MINUTE`.
+- `Retry-After` ditambah 10% dan tidak lagi dipotong jitter; jeda sapuan kembali ke awal setelah ada kode yang berhasil.
+- **Verifikasi 2a-2 yang sudah lulus (16 Des):** 13 konektor tampil di `/v1/sources` dan `last_change_at` terisi data baru. **Yang belum:** baris `bmkg-prakiraan`, menunggu satu sapuan penuh dengan versi ini (±2,5 jam).
+- **Deadlock 40P01 di geo-processor saat start** muncul lagi (7 pesan, semua berhasil di percobaan kedua, 0 DLQ), kali ini di hujan, cuaca, kualitas udara, dan OpenAQ. Dugaan dari membaca kode, belum dibuktikan: setiap transaksi menulis `ts.site` dulu, lalu pembuatan chunk hypertable baru butuh kunci lebih kuat di `ts.site` karena foreign key, jadi dua consumer saling menunggu. Tetap dijadwalkan sebelum 2c.
+
+Yang dilaporkan setelah dipasang: `/status` ingest setelah ±15 menit (tanpa 429 baru), lalu baris `bmkg-prakiraan` di `/v1/sources` setelah sapuan selesai.
+
 ### Fase 2a-2: status sumber data yang tahan restart
 
 Keputusan lengkap di ADR 0030. Status sumber yang tampil ke publik kini dihitung dari keadaan di database, bukan dari memori ingest: ingest menerbitkan hasil setiap percobaan ke stream `STATUS`, geo-processor melipatnya ke `ts.source_status`, core-api menghitung status terhadap jamnya sendiri.

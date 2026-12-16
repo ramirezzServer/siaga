@@ -100,6 +100,7 @@ type settings struct {
 
 	forecastURL       string
 	forecastProvinces []string
+	bmkgPerMinute     int
 	forecastFocus     []string
 	forecastInterval  time.Duration
 	forecastLimit     int
@@ -164,6 +165,10 @@ func config(lookup envx.Lookup) (settings, error) {
 	if s.forecastLimit, err = strconv.Atoi(env.Default("INGEST_FORECAST_LIMIT", "0")); err != nil || s.forecastLimit < 0 {
 		errs = append(errs, fmt.Errorf("INGEST_FORECAST_LIMIT harus bilangan >= 0: %w", err))
 	}
+	if s.bmkgPerMinute, err = strconv.Atoi(env.Default("INGEST_BMKG_PER_MINUTE", strconv.Itoa(defaultBMKGPerMinute))); err != nil ||
+		s.bmkgPerMinute < minBMKGPerMinute || s.bmkgPerMinute > maxBMKGPerMinute {
+		errs = append(errs, fmt.Errorf("INGEST_BMKG_PER_MINUTE harus %d..%d: %w", minBMKGPerMinute, maxBMKGPerMinute, err))
+	}
 	if s.openAQBox, err = area.ParseBox(env.Default("INGEST_OPENAQ_BBOX", area.JawaBarat.String())); err != nil {
 		errs = append(errs, fmt.Errorf("INGEST_OPENAQ_BBOX: %w", err))
 	}
@@ -185,21 +190,35 @@ func list(v string) []string {
 	return out
 }
 
-// Anggaran request per sumber. BMKG membatasi 60 request/menit per IP untuk
-// semua endpoint sekaligus; 55/menit dengan burst 5 menjamin paling banyak 59
-// request dalam jendela 60 detik mana pun (lihat domain/ratelimit). Sapuan
-// prakiraan punya anggaran sendiri 50/menit dan hanya memakai sisa anggaran
-// BMKG dengan cadangan forecastHeadroom izin untuk gempa dan peringatan dini
+// Anggaran BMKG per menit. BMKG membatasi 60 request/menit per IP untuk semua
+// endpoint sekaligus dan memblokir IP 5 menit bila terlampaui. Bawaan 45 dengan
+// burst 5 menjamin paling banyak 49 request dalam jendela 60 detik mana pun
+// menurut jam proses (lihat domain/ratelimit); sisanya kelonggaran untuk jam
+// WSL2 yang berjalan lebih cepat dan request yang tiba berdekatan (ADR 0031).
+// INGEST_BMKG_PER_MINUTE mengubahnya tanpa build ulang.
+const (
+	defaultBMKGPerMinute = 45
+	minBMKGPerMinute     = 10
+	maxBMKGPerMinute     = 55
+	bmkgBurst            = 5
+	// bmkgReserved per menit tidak pernah dipakai sapuan prakiraan: polling
+	// gempa dan RSS peringatan dini butuh ±4,5/menit.
+	bmkgReserved = 5
+)
+
+// budgets membuat anggaran request per sumber. Sapuan prakiraan punya anggaran
+// sendiri (bmkgPerMinute - bmkgReserved) dan hanya memakai sisa anggaran BMKG
+// dengan cadangan forecastHeadroom izin untuk gempa dan peringatan dini
 // (ADR 0009).
-func budgets() (map[string]*runner.Limiter, error) {
+func budgets(bmkgPerMinute int) (map[string]*runner.Limiter, error) {
 	out := map[string]*runner.Limiter{}
 	for _, b := range []struct {
 		name             string
 		perMinute, burst int
 	}{
-		{"bmkg", 55, 5},
+		{"bmkg", bmkgPerMinute, bmkgBurst},
 		{"usgs", 6, 2},
-		{"bmkg-prakiraan", 50, 1},
+		{"bmkg-prakiraan", bmkgPerMinute - bmkgReserved, 1},
 		// Per request HTTP; kuota Open-Meteo dihitung per titik (ADR 0011).
 		{"openmeteo", 10, 3},
 		// OpenAQ: 60/menit dan 2.000/jam per key; FIRMS: 5.000 transaksi per
@@ -546,7 +565,7 @@ func run() error {
 		}
 	}
 
-	limiters, err := budgets()
+	limiters, err := budgets(cfg.bmkgPerMinute)
 	if err != nil {
 		return err
 	}

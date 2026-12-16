@@ -70,7 +70,7 @@ func TestOpenArchive(t *testing.T) {
 
 func TestConnectorsAndBudgets(t *testing.T) {
 	s, _ := config(lookup(nil))
-	lim, err := budgets()
+	lim, err := budgets(defaultBMKGPerMinute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestConnectorsAndBudgets(t *testing.T) {
 			perMinute += float64(60e9) / float64(c.interval)
 		}
 	}
-	if perMinute > 55 {
+	if perMinute > minBMKGPerMinute {
 		t.Fatalf("konektor BMKG butuh %.1f req/menit, melebihi anggaran", perMinute)
 	}
 }
@@ -105,7 +105,7 @@ func TestConfigWeatherDefaultsAndErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.forecastInterval != 6*time.Hour || s.forecastLimit != 0 || !slices.Equal(s.capProvinces, []string{"32"}) ||
+	if s.forecastInterval != 6*time.Hour || s.bmkgPerMinute != 45 || s.forecastLimit != 0 || !slices.Equal(s.capProvinces, []string{"32"}) ||
 		!slices.Equal(s.capLanguages, []string{"en"}) || len(s.forecastFocus) != 4 || s.capBaseURL == "" || s.forecastURL == "" {
 		t.Fatalf("%+v", s)
 	}
@@ -114,6 +114,9 @@ func TestConfigWeatherDefaultsAndErrors(t *testing.T) {
 		{"INGEST_FORECAST_INTERVAL": "30s"},
 		{"INGEST_FORECAST_LIMIT": "-1"},
 		{"INGEST_FORECAST_LIMIT": "banyak"},
+		{"INGEST_BMKG_PER_MINUTE": "9"},
+		{"INGEST_BMKG_PER_MINUTE": "56"},
+		{"INGEST_BMKG_PER_MINUTE": "cepat"},
 	} {
 		if _, err := config(lookup(bad)); err == nil {
 			t.Errorf("config(%v) seharusnya gagal", bad)
@@ -122,7 +125,7 @@ func TestConfigWeatherDefaultsAndErrors(t *testing.T) {
 }
 
 func TestPlan(t *testing.T) {
-	lim, err := budgets()
+	lim, err := budgets(defaultBMKGPerMinute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +183,7 @@ func TestPlan(t *testing.T) {
 // RSS peringatan dini) harus muat di anggaran bersama dikurangi cadangan
 // burst, dan cadangannya valid.
 func TestForecastBudgetLeavesRoomForAlerts(t *testing.T) {
-	lim, _ := budgets()
+	lim, _ := budgets(defaultBMKGPerMinute)
 	if forecastHeadroom < 1 || forecastHeadroom > lim["bmkg"].MaxHeadroom() {
 		t.Fatalf("cadangan %d di luar 1..%d", forecastHeadroom, lim["bmkg"].MaxHeadroom())
 	}
@@ -191,9 +194,33 @@ func TestForecastBudgetLeavesRoomForAlerts(t *testing.T) {
 			perMinute += float64(time.Minute) / float64(c.interval)
 		}
 	}
-	// 55/menit bersama − 50/menit prakiraan = 5/menit untuk request biasa.
-	if perMinute > 55-50 {
+	if perMinute > bmkgReserved {
 		t.Fatalf("request biasa BMKG %.1f/menit tidak muat di sisa anggaran", perMinute)
+	}
+	// Di kedua ujung rentang yang diizinkan, sapuan tetap menyisakan bmkgReserved.
+	for _, n := range []int{minBMKGPerMinute, defaultBMKGPerMinute, maxBMKGPerMinute} {
+		lim, err := budgets(n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		shared, fc := lim["bmkg"].Stats(time.Now()), lim["bmkg-prakiraan"].Stats(time.Now())
+		if shared.PerMinute != n || shared.PerMinute-fc.PerMinute != bmkgReserved {
+			t.Errorf("INGEST_BMKG_PER_MINUTE=%d: bersama %d, prakiraan %d", n, shared.PerMinute, fc.PerMinute)
+		}
+	}
+}
+
+// Batas BMKG 60/menit harus tetap terjaga walau jam proses 20% lebih cepat
+// daripada jam BMKG (ADR 0031), dan satu sapuan Jawa Barat selesai jauh
+// sebelum sapuan berikutnya.
+func TestBMKGBudgetMargin(t *testing.T) {
+	if worst := float64(defaultBMKGPerMinute)*1.2 + bmkgBurst - 1; worst > 60 {
+		t.Fatalf("paling banyak %.1f request/menit bila jam 20%% lebih cepat", worst)
+	}
+	s, _ := config(lookup(nil))
+	sweep := time.Duration(5957) * time.Minute / (defaultBMKGPerMinute - bmkgReserved)
+	if sweep > s.forecastInterval/2 {
+		t.Fatalf("sapuan %v terlalu lama untuk interval %v", sweep, s.forecastInterval)
 	}
 }
 
@@ -234,7 +261,7 @@ func TestOpenMeteoQuota(t *testing.T) {
 // Konektor ber-key hanya jalan bila key diisi; diminta eksplisit tanpa key
 // adalah galat konfigurasi.
 func TestPlanKeyedSources(t *testing.T) {
-	lim, err := budgets()
+	lim, err := budgets(defaultBMKGPerMinute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +329,7 @@ func TestPlanKeyedSources(t *testing.T) {
 // konektornya, karena subjek itu yang menentukan jenis data di status
 // sumber publik (ADR 0030).
 func TestPlanSubjects(t *testing.T) {
-	lim, err := budgets()
+	lim, err := budgets(defaultBMKGPerMinute)
 	if err != nil {
 		t.Fatal(err)
 	}

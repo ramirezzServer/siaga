@@ -1,6 +1,6 @@
 # 0009. Ingest cuaca BMKG: CAP nowcast dan sapuan prakiraan adm4
 
-Tanggal: 2026-09-24 · Status: diterima
+Tanggal: 2026-09-24 · Status: diterima; angka laju dan jeda di butir 6–7 diubah ADR 0031
 
 ## Konteks
 
