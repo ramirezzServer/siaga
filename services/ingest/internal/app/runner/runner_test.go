@@ -414,3 +414,28 @@ func TestReportFailureOnlyLogged(t *testing.T) {
 		t.Fatalf("log: %s", buf.String())
 	}
 }
+
+// backwardPoller menggeser jam mundur selama polling, seperti WSL2 saat
+// mengoreksi jam dinding (temuan 16 Des 2026, 16.57 WIB).
+type backwardPoller struct{ *scriptPoller }
+
+func (p backwardPoller) Poll(ctx context.Context) (poll.Result, error) {
+	res, err := p.scriptPoller.Poll(ctx)
+	p.clock.mu.Lock()
+	p.clock.now = p.clock.now.Add(-10 * time.Second)
+	p.clock.mu.Unlock()
+	return res, err
+}
+
+func TestReportWhenClockStepsBack(t *testing.T) {
+	clk := &fakeClock{now: time.Date(2026, 12, 16, 9, 57, 57, 0, time.UTC)}
+	rep := &fakeReporter{}
+	r := New(clk, slog.New(slog.DiscardHandler), Options{Report: rep})
+	p := backwardPoller{&scriptPoller{name: "bmkg-gempadirasakan", clock: clk, steps: []step{{}}}}
+	if err := r.RunOnce(t.Context(), []Job{{Poller: p, Interval: time.Minute, Subject: "raw.quake.bmkg"}}); err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.got) != 1 || rep.got[0].FinishedAt.Before(rep.got[0].StartedAt) {
+		t.Fatalf("laporan selesai sebelum dimulai: %+v", rep.got)
+	}
+}

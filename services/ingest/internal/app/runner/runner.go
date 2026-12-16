@@ -311,8 +311,11 @@ func (r *Runner) pollOnce(ctx context.Context, j Job) (Status, error) {
 	}
 	start := r.clock.Now()
 	res, err := j.Poller.Poll(pctx)
-	end := r.clock.Now()
-	elapsed := end.Sub(start)
+	// Akhir dihitung dari lamanya (jam monotonik), bukan dari jam dinding: WSL2
+	// mengoreksi jam dinding mundur beberapa detik, dan hasil yang selesai
+	// sebelum dimulai ditolak stream STATUS.
+	elapsed := max(r.clock.Now().Sub(start), 0)
+	end := start.Add(elapsed)
 	if err == nil || ctx.Err() == nil {
 		r.report(pctx, j, start, end, res, err)
 	}

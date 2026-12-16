@@ -17,7 +17,10 @@ Temuan 16 Des 2026 saat semua layanan dinyalakan lagi setelah mati sejak 25 Nov.
 - **Verifikasi 2a-2 yang sudah lulus (16 Des):** 13 konektor tampil di `/v1/sources` dan `last_change_at` terisi data baru. **Yang belum:** baris `bmkg-prakiraan`, menunggu satu sapuan penuh dengan versi ini (±2,5 jam).
 - **Deadlock 40P01 di geo-processor saat start** muncul lagi (7 pesan, semua berhasil di percobaan kedua, 0 DLQ), kali ini di hujan, cuaca, kualitas udara, dan OpenAQ. Dugaan dari membaca kode, belum dibuktikan: setiap transaksi menulis `ts.site` dulu, lalu pembuatan chunk hypertable baru butuh kunci lebih kuat di `ts.site` karena foreign key, jadi dua consumer saling menunggu. Tetap dijadwalkan sebelum 2c.
 
-Yang dilaporkan setelah dipasang: `/status` ingest setelah ±15 menit (tanpa 429 baru), lalu baris `bmkg-prakiraan` di `/v1/sources` setelah sapuan selesai.
+Terverifikasi di WSL (`c18a951`, 16 Des): sejak sapuan lanjut 16.57 WIB, 31 menit tanpa 429 baru dan 1.308 dari 5.957 kode terambil (±41/menit); versi lama paling lama ±2,5 menit sebelum diblokir. Baris `bmkg-prakiraan` di `/v1/sources` dicek setelah sapuan selesai.
+
+- **Hasil polling hilang saat jam dinding mundur.** Log 16.57.57 WIB: `waktu percobaan tidak valid`. WSL2 mengoreksi jam dinding mundur selama request berjalan, jadi waktu selesai lebih awal daripada waktu mulai dan laporannya ditolak. Runner kini menghitung waktu selesai dari lamanya (jam monotonik); `TestReportWhenClockStepsBack` gagal tanpa perbaikan ini.
+- **Trivy `images` merah di `c18a951`.** Log job tidak bisa dibaca tanpa login; dari `vuln.go.dev` dan GitHub Advisory, yang terbit sejak CI hijau terakhir (24 Nov) adalah enam CVE stdlib Go yang diperbaiki 1.27.5 (CVE-2026-97044, -97047, -97048, -97049, -97050, -97053), dua di antaranya juga di `golang.org/x/net` (diperbaiki v0.64.0). Dinaikkan ke keduanya, ditambah `klauspost/compress` v1.20.2 (CVE-2026-116591, HIGH).
 
 ### Fase 2a-2: status sumber data yang tahan restart
 
