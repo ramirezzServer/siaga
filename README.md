@@ -41,7 +41,8 @@ make replay FROM=2026-09-24 TO=2026-09-25   # putar ulang arsip ke NATS, urut wa
 make replay FROM=2026-11-20 CONNECTORS=bmkg-cap ARGS="-compare raw.weather.bmkg"   # bandingkan replay dengan stream RAW tanpa menerbitkan (ADR 0027)
 make backfill-openaq FROM=2026-09-26 TO=2026-09-27   # isi ulang jam OpenAQ yang terlewat (maks ±7 hari)
 make obs-up           # Grafana + Prometheus + Tempo + Loki lokal, dashboard di http://127.0.0.1:3300
-make images-smoke     # build image ingest + geo-processor dan uji asap (sama dengan CI)
+make images-smoke     # build image ingest, geo-processor, core-api dan uji asap (sama dengan CI)
+make core-load        # uji beban core-api dengan k6: p95 < 200 ms per endpoint (TARGET=lokal untuk make core)
 make k8s-check        # render manifest Kubernetes lokal + prod, validasi skema, config Collector, dan enkripsi secret
 ```
 

@@ -2,11 +2,36 @@
 
 Dokumen ini adalah titik lanjut untuk sesi kerja berikutnya, termasuk chat baru dengan asisten AI. Perbarui setiap akhir sesi.
 
-## Status: Fase 2, irisan 2a-2 (status sumber tahan restart, ADR 0030); berikutnya 2a-3 (core-api di cluster)
+## Status: Fase 2, irisan 2a-3 (core-api di cluster, ADR 0032); berikutnya 2b (Martin, vector tiles)
 
 Fase 0 sampai 1e-3c-3 ter-commit dan terverifikasi, termasuk fix dokumen CAP basi (ADR 0028), lalu gerbang 1f: **1f-1** demo Fase 1 (12 jam Compose lite, lulus) dan **1f-2** profil full k3d dari kondisi bersih (semua pod Ready, pipa data jalan di cluster, pemakaian RAM terukur). Rencana Fase 2 ada di dokumen proyek "SIAGA — Rencana Fase 2" (irisan 2a–2h, ADR 0029 untuk core-api publik read-only). Replay penuh arsip CAP menemukan dokumen basi (file CAP belum ditimpa saat entri RSS baru muncul) yang membuat Poller menerbitkan ulang pesan lama dan melewatkan pesan baru; dua peringatan Jawa Barat (27 Sep, 20 Okt) hilang karenanya. Fase 1e dipecah: **1e-1** arsip Garage + replay, **1e-2a** OpenTelemetry + dashboard, **1e-2b** deploy (**1e-2b-1** image + CI + manifest, **1e-2b-2** Garage dan Collector di cluster, SOPS, default deny, **1e-2b-3** retensi dan backup arsip), **1e-3** backfill + kalibrasi. 1e-3 dipecah lagi: **1e-3a** pengisian ulang OpenAQ, replay prakiraan BMKG + OpenAQ, peta pemeriksaan titik sungai, **1e-3b** reanalisis GloFAS → ambang banjir → `hazard.flood.*` (**1e-3b-1** pemilihan sel dari reanalisis; **1e-3b-2a** alat ambang banjir dan ambang indeks hujan 7 sub-DAS; **1e-3b-2b** konektor hujan sub-DAS, ambang di geo-processor, `hazard.flood.*`), **1e-3c** dipecah (ADR 0023): **1e-3c-1a** arsip FIRMS dan laporan kalibrasi titik api, **1e-3c-1b** saringan dan aturan terpilih, `hazard.fire.*`, **1e-3c-2** set berlabel T4 dan radius dirasakan (ADR 0024: **1e-3c-2a** alat dan set berlabel T4 dari ISC Bulletin; **1e-3c-2c** keputusan ambang, ADR 0025; **1e-3c-2b** radius dirasakan, ADR 0026), **1e-3c-3** replay CAP.
 
-Irisan 2a dipecah: **2a-1** kontrak dan core-api baca publik (selesai, `0d4d20e`), **2a-2** status sumber data yang tahan restart (`/v1/sources`; temuan 1f-1; irisan ini), **2a-3** core-api di cluster (image, manifest, Tilt, NetworkPolicy, OpenTelemetry, ukur RAM dan p95 dengan k6).
+Irisan 2a dipecah: **2a-1** kontrak dan core-api baca publik (selesai, `0d4d20e`), **2a-2** status sumber data yang tahan restart (`/v1/sources`; temuan 1f-1; selesai, terverifikasi 16 Des), **2a-3** core-api di cluster (image, manifest, Tilt, NetworkPolicy, OpenTelemetry, k6; irisan ini, verifikasi cluster menunggu `cek-2a-3.sh`).
+
+### Fase 2a-3: core-api di cluster
+
+Keputusan lengkap di ADR 0032.
+
+| Bagian    | Isi                                                                                                                                                                                                         | Terverifikasi di workspace asisten                                                                                                                                                                                          |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Image     | `deploy/images/node/Dockerfile` (pnpm deploy, distroless Node 22, nonroot), `.dockerignore` mengizinkan `packages/` tanpa `node_modules`/`dist`, `make images`, `image-smoke.sh --core`, matrix CI `images` | Langkah build dijalankan satu per satu tanpa Docker (63 MB, tanpa addon native), hasilnya dipakai untuk semua uji di bawah; hadolint dan actionlint bersih. Build image sendiri baru teruji di CI/Tilt                      |
+| Telemetri | `src/telemetry`: rencana sinyal sama dengan `otelx`, hook Fastify, pembungkus `Db`, logger OTLP, metrik proses                                                                                              | 11 test (span query menjadi anak span permintaan, `traceparent` luar diabaikan, log 500 membawa trace); ekspor protobuf ke penerima tiruan; semua query panel baru dijalankan terhadap Prometheus 3.17 dengan penerima OTLP |
+| Manifest  | `deploy/k8s/apps/core-api`, Ingress lokal `api.siaga.localhost`, `siaga-db` menerima core-api, overlay prod tanpa Ingress                                                                                   | `kustomize build` + kubeconform 1.33 untuk local dan prod                                                                                                                                                                   |
+| TLS       | `sslmode=verify-full` dengan CA CloudNativePG                                                                                                                                                               | 18 test integrasi lewat TLS dengan CA sendiri dan nama host `siaga-db-rw`                                                                                                                                                   |
+| Beban     | `tests/load/core-api.js`, `make core-load`                                                                                                                                                                  | k6 2.4: p95 4,8–53 ms per endpoint (50/dtk), RSS ±155 MiB                                                                                                                                                                   |
+| Dashboard | Baris "API publik (core-api)": p95 per rute dengan garis 200 ms, status, query, pool, memori                                                                                                                | Impor ulang (Overwrite) di Grafana Cloud                                                                                                                                                                                    |
+
+Ikut diperbaiki: galat DNS `EAI_AGAIN` ke database kini menjadi 503, bukan 500.
+
+### Langkah di WSL (2a-3)
+
+```bash
+bash "/mnt/c/KULIAH/PROJECT CODE/siaga-titipan/terapkan-fase-2a-3.sh"   # cek hash, pasang, make check, commit
+git push
+k3d cluster list                                                        # ada tetapi mati: k3d cluster start siaga; belum ada: make k3d-up
+make tilt                                                               # terminal sendiri; ingest di cluster jangan dinyalakan
+bash "/mnt/c/KULIAH/PROJECT CODE/siaga-titipan/cek-2a-3.sh"             # menunggu siap, cek API/TLS/NetworkPolicy, k6, RAM
+```
 
 ### Fix: ingest diblokir BMKG (HTTP 429, ADR 0031)
 
@@ -14,10 +39,10 @@ Temuan 16 Des 2026 saat semua layanan dinyalakan lagi setelah mati sejak 25 Nov.
 
 - Anggaran BMKG 55 → 45/menit (sapuan 50 → 40/menit), bisa diatur lewat `INGEST_BMKG_PER_MINUTE`.
 - `Retry-After` ditambah 10% dan tidak lagi dipotong jitter; jeda sapuan kembali ke awal setelah ada kode yang berhasil.
-- **Verifikasi 2a-2 yang sudah lulus (16 Des):** 13 konektor tampil di `/v1/sources` dan `last_change_at` terisi data baru. **Yang belum:** baris `bmkg-prakiraan`, menunggu satu sapuan penuh dengan versi ini (±2,5 jam).
+- **Verifikasi 2a-2 yang sudah lulus (16 Des):** 13 konektor tampil di `/v1/sources` dan `last_change_at` terisi data baru. Baris `bmkg-prakiraan` menyusul setelah sapuan penuh (lihat di bawah).
 - **Deadlock 40P01 di geo-processor saat start** muncul lagi (7 pesan, semua berhasil di percobaan kedua, 0 DLQ), kali ini di hujan, cuaca, kualitas udara, dan OpenAQ. Dugaan dari membaca kode, belum dibuktikan: setiap transaksi menulis `ts.site` dulu, lalu pembuatan chunk hypertable baru butuh kunci lebih kuat di `ts.site` karena foreign key, jadi dua consumer saling menunggu. Tetap dijadwalkan sebelum 2c.
 
-Terverifikasi di WSL (`c18a951`, 16 Des): sejak sapuan lanjut 16.57 WIB, 31 menit tanpa 429 baru dan 1.308 dari 5.957 kode terambil (±41/menit); versi lama paling lama ±2,5 menit sebelum diblokir. Baris `bmkg-prakiraan` di `/v1/sources` dicek setelah sapuan selesai.
+Terverifikasi di WSL (`c18a951`, 16 Des): sejak sapuan lanjut 16.57 WIB, 31 menit tanpa 429 baru dan 1.308 dari 5.957 kode terambil (±41/menit); versi lama paling lama ±2,5 menit sebelum diblokir. Sapuan penuh pertama selesai 19.26 WIB (2 jam 30 menit, 5.957 kode, 0 gagal, satu jeda di awal dari blokir lama); `/v1/sources` menampilkan 14 dari 14 konektor `ok`, jadi 2a-2 selesai diverifikasi. CI `ce495a1` hijau semua.
 
 - **Hasil polling hilang saat jam dinding mundur.** Log 16.57.57 WIB: `waktu percobaan tidak valid`. WSL2 mengoreksi jam dinding mundur selama request berjalan, jadi waktu selesai lebih awal daripada waktu mulai dan laporannya ditolak. Runner kini menghitung waktu selesai dari lamanya (jam monotonik); `TestReportWhenClockStepsBack` gagal tanpa perbaikan ini.
 - **Trivy `images` merah di `c18a951`.** Log job tidak bisa dibaca tanpa login; dari `vuln.go.dev` dan GitHub Advisory, yang terbit sejak CI hijau terakhir (24 Nov) adalah enam CVE stdlib Go yang diperbaiki 1.27.5 (CVE-2026-97044, -97047, -97048, -97049, -97050, -97053), dua di antaranya juga di `golang.org/x/net` (diperbaiki v0.64.0). Dinaikkan ke keduanya, ditambah `klauspost/compress` v1.20.2 (CVE-2026-116591, HIGH).

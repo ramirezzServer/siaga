@@ -10,6 +10,7 @@ GO_MODULES  := libs/go/platform libs/go/contracts services/geo-processor service
 IMAGE_TAG            ?= dev
 INGEST_BINARIES      := ingest archive replay backfill
 GEO_BINARIES         := geo-processor import-regions
+K6_IMAGE             := grafana/k6:2.4.0
 KUBECONFORM_IMAGE    := ghcr.io/yannh/kubeconform:v0.7.0
 # Image OTel Collector diambil dari manifest supaya validasi memakai versi yang sama.
 OTELCOL_IMAGE        := $(shell grep -oE 'otel/opentelemetry-collector-k8s:[0-9.]+' deploy/k8s/platform/otel-collector/deployment.yaml)
@@ -232,7 +233,7 @@ felt-radius: ## Kalibrasi radius dirasakan gempa dari arsip gempadirasakan BMKG 
 	  pnpm exec prettier --write --log-level warn docs/calibration/radius-dirasakan.md ;; esac
 
 ##@ Kualitas
-.PHONY: gen lint lint-go test test-go test-integration fuzz check
+.PHONY: gen lint lint-go test test-go test-integration core-load fuzz check
 gen: ## Generate ulang kode dari kontrak (proto + OpenAPI)
 	pnpm run gen
 
@@ -261,6 +262,17 @@ test-integration: ## Test integrasi (butuh `make up migrate`; paket dijalankan b
 	@cd services/core-api && SIAGA_TEST_DATABASE_URL="$(GEO_DATABASE_URL)" SIAGA_TEST_CORE_DATABASE_URL="$(CORE_DATABASE_URL)" \
 	  pnpm run test:integration
 
+# Cluster: k6 jalan di jaringan k3d dan masuk lewat load balancer + Traefik,
+# jalur yang sama dengan produksi. Lokal: ke `make core` di laptop.
+ifeq ($(TARGET),lokal)
+CORE_LOAD_ARGS = --add-host host.docker.internal:host-gateway -e BASE_URL=http://host.docker.internal:8083
+else
+CORE_LOAD_ARGS = --network k3d-siaga -e BASE_URL=http://k3d-siaga-serverlb -e HOST_HEADER=api.siaga.localhost
+endif
+core-load: ## Uji beban core-api dengan k6, NFR p95 < 200 ms per endpoint (TARGET=lokal, RATE=50, DURATION=60s)
+	@docker run --rm -i $(CORE_LOAD_ARGS) -e RATE="$(or $(RATE),50)" -e DURATION="$(or $(DURATION),60s)" \
+	  $(K6_IMAGE) run --quiet --no-usage-report - < tests/load/core-api.js
+
 fuzz: ## Fuzzing singkat semua target fuzz (30 detik per target)
 	@cd services/geo-processor && for t in ./internal/domain/region:FuzzParseCode ./internal/domain/region:FuzzParseLatLngPath ./internal/adapters/cahyadsn:FuzzParseDump ./internal/domain/quake:FuzzClusteringOrderIndependent ./internal/domain/quake:FuzzClusteringInvariantsUnderCrowding ./internal/domain/quake:FuzzApplyOrderIndependent ./internal/domain/quake:FuzzLevelMonotone ./internal/domain/quake:FuzzLevelMonotoneAnySlope ./internal/domain/quake:FuzzParseFelt ./internal/domain/region:FuzzDistanceKm ./internal/domain/gazetteer:FuzzNormalize ./internal/domain/quake:FuzzRuleMatchSymmetric ./internal/app/quakes:FuzzServiceOrderIndependent ./internal/domain/weather:FuzzDeriveOrderIndependent ./internal/app/warnings:FuzzServiceOrderIndependent ./internal/domain/series:FuzzWeatherValidate ./internal/domain/flood:FuzzDayMaxSumMatchesCalibration ./internal/domain/flood:FuzzLevelMonotone ./internal/domain/fire:FuzzLevelMonotone ./internal/app/fires:FuzzServiceOrderIndependent ./internal/domain/sourcestatus:FuzzApplyInvariants; do \
 	  go test $${t%%:*} -run='^$$' -fuzz="^$${t##*:}\$$" -fuzztime=30s || exit 1; done
@@ -273,17 +285,19 @@ check: lint test ## Semua pemeriksaan sebelum push
 
 ##@ Image dan manifest
 .PHONY: images images-smoke k8s-check otelcol-check
-images: ## Build image ingest dan geo-processor untuk arsitektur mesin ini (IMAGE_TAG=dev)
+images: ## Build image ingest, geo-processor, dan core-api untuk arsitektur mesin ini (IMAGE_TAG=dev)
 	docker buildx build -f deploy/images/go/Dockerfile --target ingest --load \
 	  --build-arg SERVICE=ingest --build-arg BINARIES="$(INGEST_BINARIES)" \
 	  --build-arg VERSION="$$(git describe --always --dirty)" -t siaga-ingest:$(IMAGE_TAG) .
 	docker buildx build -f deploy/images/go/Dockerfile --target geo-processor --load \
 	  --build-arg SERVICE=geo-processor --build-arg BINARIES="$(GEO_BINARIES)" \
 	  --build-arg VERSION="$$(git describe --always --dirty)" -t siaga-geo-processor:$(IMAGE_TAG) .
-	@docker image ls --format '{{.Repository}}:{{.Tag}}  {{.Size}}' | grep -E '^siaga-(ingest|geo-processor):$(IMAGE_TAG) '
+	docker buildx build -f deploy/images/node/Dockerfile --target core-api --load \
+	  --build-arg VERSION="$$(git describe --always --dirty)" -t siaga-core-api:$(IMAGE_TAG) .
+	@docker image ls --format '{{.Repository}}:{{.Tag}}  {{.Size}}' | grep -E '^siaga-(ingest|geo-processor|core-api):$(IMAGE_TAG) '
 
-images-smoke: images ## Uji asap image: binary jalan, user nonroot, folder migrasi lengkap
-	scripts/image-smoke.sh --ingest siaga-ingest:$(IMAGE_TAG) --geo siaga-geo-processor:$(IMAGE_TAG)
+images-smoke: images ## Uji asap image: binary jalan, core-api menjawab health check, user nonroot, folder migrasi lengkap
+	scripts/image-smoke.sh --ingest siaga-ingest:$(IMAGE_TAG) --geo siaga-geo-processor:$(IMAGE_TAG) --core siaga-core-api:$(IMAGE_TAG)
 
 k8s-check: secrets-check otelcol-check ## Render overlay Kubernetes lokal dan prod lalu validasi skemanya (kubeconform)
 	@test -f deploy/k8s/prod/secrets.enc.yaml || { echo "deploy/k8s/prod/secrets.enc.yaml belum ada: jalankan make secrets-prod"; exit 1; }
