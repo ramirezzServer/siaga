@@ -11,6 +11,7 @@ import { toProblem } from "./http/problem.js";
 describe("isUnavailable", () => {
   it.each([
     [{ code: "ECONNREFUSED" }, true],
+    [{ code: "EAI_AGAIN" }, true],
     [{ code: "57014" }, true],
     [{ code: "57P03" }, true],
     [{ code: "53300" }, true],

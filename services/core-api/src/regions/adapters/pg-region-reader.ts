@@ -1,7 +1,6 @@
-import type pg from "pg";
 import { z } from "zod";
 
-import { parseRows } from "../../shared/adapters/postgres.js";
+import { parseRows, type Db } from "../../shared/adapters/postgres.js";
 import { REGION_KINDS, type RegionFilter, type RegionRecord } from "../domain/region.js";
 import type { RegionReader } from "../ports/region-reader.js";
 
@@ -69,7 +68,7 @@ function toRecord(r: z.infer<typeof row>, geometry: RegionRecord["geometry"] = n
 
 /** Adapter PostgreSQL untuk RegionReader. */
 export class PgRegionReader implements RegionReader {
-  constructor(private readonly pool: pg.Pool) {}
+  constructor(private readonly pool: Db) {}
 
   async list(f: RegionFilter): Promise<RegionRecord[]> {
     const res = await this.pool.query(LIST_SQL, [

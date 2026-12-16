@@ -1,7 +1,11 @@
-import type pg from "pg";
 import { z } from "zod";
 
-import { parseRows, withSnapshot, type Queryable } from "../../shared/adapters/postgres.js";
+import {
+  parseRows,
+  withSnapshot,
+  type Db,
+  type Queryable,
+} from "../../shared/adapters/postgres.js";
 import type { FeedFilter } from "../domain/feed.js";
 import {
   CAP_MSG_TYPES,
@@ -322,7 +326,7 @@ export function listParams(f: FeedFilter): unknown[] {
 
 /** Adapter PostgreSQL untuk HazardReader. */
 export class PgHazardReader implements HazardReader {
-  constructor(private readonly pool: pg.Pool) {}
+  constructor(private readonly pool: Db) {}
 
   async list(filter: FeedFilter): Promise<HazardRecord[]> {
     const res = await this.pool.query(LIST_SQL, listParams(filter));

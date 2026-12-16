@@ -1,4 +1,4 @@
-import { ConsoleLogger, Logger, Module, type DynamicModule, type LogLevel } from "@nestjs/common";
+import { Logger, Module, type DynamicModule, type LogLevel } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
 
@@ -19,6 +19,9 @@ import { ProblemFilter } from "./shared/http/problem.js";
 import { SourcesService, SOURCES_SERVICE } from "./sources/app/sources.service.js";
 import { SourcesController } from "./sources/http/sources.controller.js";
 import type { SourceReader } from "./sources/ports/source-reader.js";
+import { instrumentHttp } from "./telemetry/http.js";
+import { TelemetryLogger } from "./telemetry/logger.js";
+import { noopTelemetry, type Telemetry } from "./telemetry/telemetry.js";
 
 /** Semua dependensi luar core-api; main.ts merakit versi asli, test merakit versi palsu. */
 export interface AppDeps {
@@ -32,6 +35,8 @@ export interface AppDeps {
   readonly logLevels?: LogLevel[];
   /** JSON satu baris per log (container); false untuk teks berwarna (make core). */
   readonly logJson?: boolean;
+  /** Bawaan: mati (no-op). */
+  readonly telemetry?: Telemetry;
 }
 
 @Module({})
@@ -63,11 +68,13 @@ export async function createApp(deps: AppDeps): Promise<NestFastifyApplication> 
     // Batas ukuran body kecil: API ini hanya GET.
     bodyLimit: 16 * 1024,
   });
+  const telemetry = deps.telemetry ?? noopTelemetry();
+  instrumentHttp(adapter.getInstance(), telemetry);
   const app = await NestFactory.create<NestFastifyApplication>(AppModule.register(deps), adapter, {
-    logger: new ConsoleLogger({
-      json: deps.logJson ?? false,
-      logLevels: deps.logLevels ?? LEVELS.slice(0, 4),
-    }),
+    logger: new TelemetryLogger(
+      { json: deps.logJson ?? false, logLevels: deps.logLevels ?? LEVELS.slice(0, 4) },
+      telemetry.logs,
+    ),
   });
   app.useGlobalFilters(new ProblemFilter(new Logger("http")));
   if (deps.corsOrigins.length > 0) {

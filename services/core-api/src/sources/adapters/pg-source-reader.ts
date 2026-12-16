@@ -1,7 +1,6 @@
-import type pg from "pg";
 import { z } from "zod";
 
-import { parseRows } from "../../shared/adapters/postgres.js";
+import { parseRows, type Db } from "../../shared/adapters/postgres.js";
 import { parseSubject, type SourceRecord } from "../domain/source.js";
 import type { SourceReader } from "../ports/source-reader.js";
 
@@ -45,7 +44,7 @@ function toRecord(r: z.infer<typeof row>): SourceRecord {
 
 /** Adapter PostgreSQL untuk SourceReader. */
 export class PgSourceReader implements SourceReader {
-  constructor(private readonly pool: pg.Pool) {}
+  constructor(private readonly pool: Db) {}
 
   async list(): Promise<SourceRecord[]> {
     const res = await this.pool.query(LIST_SQL);

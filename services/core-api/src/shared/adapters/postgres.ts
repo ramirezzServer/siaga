@@ -28,8 +28,18 @@ export function createPool(o: PoolOptions): pg.Pool {
 /** Klien yang bisa menjalankan query: pool atau koneksi di dalam transaksi. */
 export type Queryable = Pick<pg.Pool, "query">;
 
+/** Koneksi yang dipinjam dari pool. */
+export interface Session extends Queryable {
+  release(): void;
+}
+
+/** Bagian pool yang dipakai adapter: pg.Pool langsung, atau terbungkus telemetri. */
+export interface Db extends Queryable {
+  connect(): Promise<Session>;
+}
+
 /** Menjalankan fn di satu snapshot (REPEATABLE READ READ ONLY), untuk detail yang butuh beberapa query. */
-export async function withSnapshot<T>(pool: pg.Pool, fn: (q: Queryable) => Promise<T>): Promise<T> {
+export async function withSnapshot<T>(pool: Db, fn: (q: Queryable) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
@@ -80,14 +90,14 @@ export function isUnavailable(err: unknown): boolean {
       /timeout exceeded when trying to connect|Connection terminated/i.test(err.message)
     );
   }
-  // ECONNREFUSED dan kawan-kawan dari Node; 57014 statement_timeout; 57P01–57P03
+  // ECONNREFUSED, EAI_AGAIN (DNS), dan kawan-kawan dari Node; 57014 statement_timeout; 57P01–57P03
   // server dimatikan atau belum siap; 53300 koneksi penuh; 08xxx galat koneksi.
-  return /^(E[A-Z]+|57014|57P0[1-3]|53300|08[0-9A-Z]{3})$/.test(code);
+  return /^(E[A-Z_]+|57014|57P0[1-3]|53300|08[0-9A-Z]{3})$/.test(code);
 }
 
 /** Kesiapan: satu query ringan ke database. */
 export class PgReadinessProbe {
-  constructor(private readonly pool: pg.Pool) {}
+  constructor(private readonly pool: Queryable) {}
 
   async check(): Promise<void> {
     try {
