@@ -3,7 +3,8 @@
 #
 # Port-forward memakai 1xxxx supaya bisa jalan bersamaan dengan Compose lite
 # (`make up`, yang memakai port aslinya): NATS 14222, Valkey 16379, Mailpit
-# 18025, Garage 13900, PostgreSQL 15432, ingest 18081, geo-processor 18082.
+# 18025, Garage 13900, PostgreSQL 15432, ingest 18081, geo-processor 18082,
+# core-api 18083 (juga lewat Traefik di http://api.siaga.localhost).
 load("ext://helm_resource", "helm_repo", "helm_resource")
 
 allow_k8s_contexts("k3d-siaga")
@@ -89,6 +90,23 @@ docker_build(
     only=["libs/go", "services/ingest"],
 )
 
+# Image core-api (NestJS, deploy/images/node/Dockerfile).
+docker_build(
+    "siaga-core-api",
+    ".",
+    dockerfile="deploy/images/node/Dockerfile",
+    target="core-api",
+    build_args={"VERSION": "tilt"},
+    only=[
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "tsconfig.base.json",
+        "packages/api-client",
+        "services/core-api",
+    ],
+)
+
 # Migrasi sebagai Job (sama dengan produksi, hook PreSync Argo CD), lalu import
 # wilayah lewat port-forward karena data batas wilayah diunduh di laptop.
 k8s_resource("geo-processor-migrate", resource_deps=["siaga-db", "dev-secrets"], labels=["pipa-data"])
@@ -97,6 +115,14 @@ k8s_resource(
     resource_deps=["geo-processor-migrate", "nats", "otel-collector"],
     port_forwards=["18082:8082"],
     labels=["pipa-data"],
+)
+# core-api hanya membaca; skemanya dibuat Job migrasi geo-processor.
+k8s_resource(
+    "core-api",
+    resource_deps=["geo-processor-migrate", "otel-collector"],
+    port_forwards=["18083:8083"],
+    links=[link("http://api.siaga.localhost/v1/sources", "lewat Traefik")],
+    labels=["api"],
 )
 # ingest tidak otomatis jalan: bila `make ingest` (Compose) juga hidup, kuota
 # sumber terpakai dua kali. Nyalakan dari dashboard Tilt atau `tilt trigger

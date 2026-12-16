@@ -1,0 +1,36 @@
+# core-api menerima permintaan dari Traefik (k3s memasangnya di kube-system)
+# dan pod di namespace siaga, dan hanya keluar ke PostgreSQL dan OTel
+# Collector; tidak ada akses internet. DNS lewat policy allow-dns.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: core-api
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: core-api
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+        - podSelector: {}
+      ports:
+        - { port: 8083, protocol: TCP }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: siaga-db
+      ports:
+        - { port: 5432, protocol: TCP }
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: otel-collector
+      ports:
+        - { port: 4318, protocol: TCP }

@@ -1,4 +1,5 @@
-# Manifest produksi (k3s di VM ARM Oracle Always Free): pipa data, cadangan
+# Manifest produksi (k3s di VM ARM Oracle Always Free): pipa data, API
+# publik (core-api), cadangan
 # dan retensi arsip (CronJob archive-maintenance ke Backblaze B2), Garage,
 # OTel Collector, NetworkPolicy namespace, dan secret terenkripsi SOPS
 # (secrets.enc.yaml, dibuat `make secrets-prod`, didekripsi di cluster oleh
@@ -15,6 +16,7 @@ resources:
   - ../apps/ingest
   - ../apps/archive-maintenance
   - ../apps/geo-processor
+  - ../apps/core-api
   - secrets.enc.yaml
 images:
   - name: siaga-ingest
@@ -22,6 +24,9 @@ images:
     newTag: main
   - name: siaga-geo-processor
     newName: ghcr.io/ramirezzserver/siaga-geo-processor
+    newTag: main
+  - name: siaga-core-api
+    newName: ghcr.io/ramirezzserver/siaga-core-api
     newTag: main
 configMapGenerator:
   - name: siaga-ingest-env
@@ -33,6 +38,11 @@ configMapGenerator:
     literals:
       - SIAGA_ENV=produksi
   - name: siaga-geo-env
+    behavior: merge
+    literals:
+      - SIAGA_ENV=produksi
+  # Ingress core-api menyusul di 2h bersama Cloudflare Tunnel dan domain.
+  - name: siaga-core-env
     behavior: merge
     literals:
       - SIAGA_ENV=produksi

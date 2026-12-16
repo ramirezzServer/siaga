@@ -1,0 +1,30 @@
+# core-api: API publik baca-saja (ADR 0029, 0032). Skema database dimiliki dan
+# dimigrasikan geo-processor; password role siaga_core dari Secret siaga-db-core.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: siaga
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: siaga
+      app.kubernetes.io/component: api
+    # Selector ditulis eksplisit di tiap manifest (lihat apps/ingest).
+    includeSelectors: false
+    includeTemplates: true
+resources:
+  - deployment.yaml
+  - service.yaml
+  - networkpolicy.yaml
+configMapGenerator:
+  - name: siaga-core-env
+    literals:
+      - HOST=0.0.0.0
+      - PORT=8083
+      - LOG_LEVEL=info
+      - LOG_FORMAT=json
+      # Origin web yang boleh memanggil dari browser; diisi overlay.
+      - CORS_ORIGINS=
+      - DB_POOL_MAX=10
+      - DB_HOST=siaga-db-rw
+      - DB_PORT=5432
+      - DB_NAME=siaga
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318

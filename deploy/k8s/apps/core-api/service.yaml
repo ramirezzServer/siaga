@@ -1,0 +1,12 @@
+# API publik di dalam cluster; keluar lewat Traefik (Ingress di overlay).
+apiVersion: v1
+kind: Service
+metadata:
+  name: core-api
+spec:
+  selector:
+    app.kubernetes.io/name: core-api
+  ports:
+    - name: http
+      port: 8083
+      targetPort: http

@@ -14,6 +14,8 @@ resources:
   - otel-collector-lokal.yaml
   - ../apps/ingest
   - ../apps/geo-processor
+  - ../apps/core-api
+  - core-api-ingress.yaml
 configMapGenerator:
   - name: siaga-db-bootstrap
     files:
@@ -33,5 +35,11 @@ configMapGenerator:
     behavior: merge
     literals:
       - SIAGA_ENV=lokal
+  - name: siaga-core-env
+    behavior: merge
+    literals:
+      - SIAGA_ENV=lokal
+      # Web Next.js saat pengembangan (2e).
+      - CORS_ORIGINS=http://localhost:3000
 generatorOptions:
   disableNameSuffixHash: true

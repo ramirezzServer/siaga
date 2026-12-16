@@ -1,0 +1,19 @@
+# Hanya lokal: http://api.siaga.localhost lewat Traefik k3d (port 80).
+# Browser dan curl mengarahkan *.localhost ke 127.0.0.1 tanpa file hosts.
+# Health check tidak dibuka keluar. Ingress produksi dibuat di 2h.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: core-api
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: api.siaga.localhost
+      http:
+        paths:
+          - path: /v1
+            pathType: Prefix
+            backend:
+              service:
+                name: core-api
+                port: { name: http }
