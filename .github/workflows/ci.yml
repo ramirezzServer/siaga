@@ -290,7 +290,7 @@ jobs:
         run: docker logs garage
 
   images:
-    name: Image layanan Go
+    name: Image layanan
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -305,9 +305,13 @@ jobs:
       matrix:
         include:
           - service: ingest
+            dockerfile: deploy/images/go/Dockerfile
             binaries: ingest archive replay backfill
           - service: geo-processor
+            dockerfile: deploy/images/go/Dockerfile
             binaries: geo-processor import-regions
+          - service: core-api
+            dockerfile: deploy/images/node/Dockerfile
     steps:
       - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3
@@ -319,7 +323,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: deploy/images/go/Dockerfile
+          file: ${{ matrix.dockerfile }}
           target: ${{ matrix.service }}
           build-args: |
             SERVICE=${{ matrix.service }}
@@ -335,6 +339,7 @@ jobs:
           case "${{ matrix.service }}" in
             ingest) scripts/image-smoke.sh --ingest siaga-ingest:ci ;;
             geo-processor) scripts/image-smoke.sh --geo siaga-geo-processor:ci ;;
+            core-api) scripts/image-smoke.sh --core siaga-core-api:ci ;;
           esac
       - name: Pindai kerentanan image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -361,14 +366,14 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # Cross-compile di Dockerfile, jadi arm64 (VM Oracle) tidak butuh QEMU.
+      # Cross-compile (Go) atau murni JavaScript (Node), jadi arm64 tidak butuh QEMU.
       - name: Build dan push (amd64 + arm64)
         id: push
         if: env.PUSH == 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: deploy/images/go/Dockerfile
+          file: ${{ matrix.dockerfile }}
           target: ${{ matrix.service }}
           build-args: |
             SERVICE=${{ matrix.service }}

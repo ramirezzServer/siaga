@@ -3,6 +3,15 @@
 !deploy/images/postgres/initdb/*.sh
 !services/**
 !libs/**
+!packages/**
 !go.work
 !go.work.sum
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
 **/testdata/**
+**/node_modules/**
+**/dist/**
+**/coverage/**
+**/.turbo/**
