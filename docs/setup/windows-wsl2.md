@@ -44,7 +44,7 @@ Setelah repo ada di GitHub, cukup `git clone` ke `~/code/siaga`. Buka di VS Code
 sudo apt update && sudo apt install -y build-essential make git openssl age curl unzip
 
 # Go (cek versi terbaru di https://go.dev/dl)
-curl -fsSL https://go.dev/dl/go1.27.3.linux-amd64.tar.gz | sudo tar -C /usr/local -xz
+curl -fsSL https://go.dev/dl/go1.27.5.linux-amd64.tar.gz | sudo tar -C /usr/local -xz
 echo 'export PATH=$PATH:/usr/local/go/bin:$HOME/go/bin' >> ~/.bashrc && source ~/.bashrc
 
 # Node 22 lewat nvm, lalu pnpm lewat corepack
