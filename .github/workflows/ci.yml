@@ -213,6 +213,7 @@ jobs:
         working-directory: services/geo-processor
         env:
           SIAGA_TEST_DATABASE_URL: postgres://siaga_geo:ci-password@localhost:5432/siaga?sslmode=disable
+          SIAGA_TEST_TILES_DATABASE_URL: postgres://siaga_tiles:ci-password@localhost:5432/siaga?sslmode=disable
         # -p 1: paket berbagi database uji, jadi tidak boleh jalan bersamaan.
         run: go test -race -count=1 -p 1 -tags integration ./...
       - uses: pnpm/action-setup@v6
@@ -238,6 +239,20 @@ jobs:
           count=$(docker exec pg psql -U postgres -d siaga -tAc "select count(*) from ref.region where code like '32%'")
           echo "wilayah Jawa Barat: $count"
           test "$count" -ge 6600
+      # Martin asli (image yang sama dengan Compose) terhadap fungsi tile migrasi
+      # 00010 dan wilayah Jawa Barat yang baru diimpor (ADR 0033).
+      - name: Martin terhadap data Jawa Barat
+        run: |
+          image=$(grep -oE 'ghcr.io/maplibre/martin:[0-9.]+' deploy/compose/compose.lite.yaml)
+          docker run -d --name martin --network host \
+            -v "$PWD/deploy/martin/martin.yaml:/config/martin.yaml:ro" \
+            -e TILES_DATABASE_URL="postgres://siaga_tiles:ci-password@localhost:5432/siaga?sslmode=disable" \
+            "$image" --config /config/martin.yaml
+          for _ in $(seq 30); do curl -fsS http://127.0.0.1:3000/health >/dev/null 2>&1 && break; sleep 2; done
+          if ! TILES_REQUIRE_REGIONS=1 scripts/tiles-smoke.sh http://127.0.0.1:3000; then
+            docker logs martin
+            exit 1
+          fi
       - name: Pindai kerentanan image
         # Dipin ke commit, bukan tag: tag action pihak ketiga bisa dipindah.
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
