@@ -2,11 +2,43 @@
 
 Dokumen ini adalah titik lanjut untuk sesi kerja berikutnya, termasuk chat baru dengan asisten AI. Perbarui setiap akhir sesi.
 
-## Status: Fase 2, irisan 2a-3 (core-api di cluster, ADR 0032); berikutnya 2b (Martin, vector tiles)
+## Status: Fase 2, irisan 2b-1 (sumber tile Martin, ADR 0033); verifikasi cluster 2a-3 menunggu `cek-2a-3.sh`; berikutnya 2b-2 (Martin di cluster)
 
 Fase 0 sampai 1e-3c-3 ter-commit dan terverifikasi, termasuk fix dokumen CAP basi (ADR 0028), lalu gerbang 1f: **1f-1** demo Fase 1 (12 jam Compose lite, lulus) dan **1f-2** profil full k3d dari kondisi bersih (semua pod Ready, pipa data jalan di cluster, pemakaian RAM terukur). Rencana Fase 2 ada di dokumen proyek "SIAGA — Rencana Fase 2" (irisan 2a–2h, ADR 0029 untuk core-api publik read-only). Replay penuh arsip CAP menemukan dokumen basi (file CAP belum ditimpa saat entri RSS baru muncul) yang membuat Poller menerbitkan ulang pesan lama dan melewatkan pesan baru; dua peringatan Jawa Barat (27 Sep, 20 Okt) hilang karenanya. Fase 1e dipecah: **1e-1** arsip Garage + replay, **1e-2a** OpenTelemetry + dashboard, **1e-2b** deploy (**1e-2b-1** image + CI + manifest, **1e-2b-2** Garage dan Collector di cluster, SOPS, default deny, **1e-2b-3** retensi dan backup arsip), **1e-3** backfill + kalibrasi. 1e-3 dipecah lagi: **1e-3a** pengisian ulang OpenAQ, replay prakiraan BMKG + OpenAQ, peta pemeriksaan titik sungai, **1e-3b** reanalisis GloFAS → ambang banjir → `hazard.flood.*` (**1e-3b-1** pemilihan sel dari reanalisis; **1e-3b-2a** alat ambang banjir dan ambang indeks hujan 7 sub-DAS; **1e-3b-2b** konektor hujan sub-DAS, ambang di geo-processor, `hazard.flood.*`), **1e-3c** dipecah (ADR 0023): **1e-3c-1a** arsip FIRMS dan laporan kalibrasi titik api, **1e-3c-1b** saringan dan aturan terpilih, `hazard.fire.*`, **1e-3c-2** set berlabel T4 dan radius dirasakan (ADR 0024: **1e-3c-2a** alat dan set berlabel T4 dari ISC Bulletin; **1e-3c-2c** keputusan ambang, ADR 0025; **1e-3c-2b** radius dirasakan, ADR 0026), **1e-3c-3** replay CAP.
 
-Irisan 2a dipecah: **2a-1** kontrak dan core-api baca publik (selesai, `0d4d20e`), **2a-2** status sumber data yang tahan restart (`/v1/sources`; temuan 1f-1; selesai, terverifikasi 16 Des), **2a-3** core-api di cluster (image, manifest, Tilt, NetworkPolicy, OpenTelemetry, k6; irisan ini, verifikasi cluster menunggu `cek-2a-3.sh`).
+Irisan 2a dipecah: **2a-1** kontrak dan core-api baca publik (selesai, `0d4d20e`), **2a-2** status sumber data yang tahan restart (`/v1/sources`; temuan 1f-1; selesai, terverifikasi 16 Des), **2a-3** core-api di cluster (image, manifest, Tilt, NetworkPolicy, OpenTelemetry, k6; di-push `79c18ad`, CI hijau, verifikasi cluster menunggu `cek-2a-3.sh`).
+
+Irisan 2b dipecah: **2b-1** fungsi tile, Martin di Compose, keputusan basemap (irisan ini), **2b-2** Martin di cluster (manifest, NetworkPolicy, Ingress `tiles.siaga.localhost`, metrik ke Collector dan dashboard, uji beban k6).
+
+### Fase 2b-1: sumber tile Martin
+
+Keputusan lengkap di ADR 0033. Lima sumber function source dari migrasi geo-processor 00010, dipanggil Martin 2.1.0 dengan role `siaga_tiles` (satu-satunya role yang punya `EXECUTE`):
+
+| Sumber      | Fungsi               | Lapisan MVT                 | Zoom | Isi                                                                                                         |
+| ----------- | -------------------- | --------------------------- | ---- | ----------------------------------------------------------------------------------------------------------- |
+| `wilayah`   | `ref.tile_region`    | `wilayah`, `wilayah_label`  | 0–14 | Provinsi (< z5), kabupaten/kota (z5–8), kecamatan (z9–10), kelurahan/desa (≥ z11); label dari `label_point` |
+| `kejadian`  | `hazard.tile_event`  | `kejadian`, `kejadian_area` | 0–14 | Kejadian yang tampil pada `at` (bukan gabungan, tarikan, atau latihan); area = radius dirasakan/poligon CAP |
+| `terdampak` | `hazard.tile_impact` | `terdampak`                 | 9–14 | Satu fitur per kelurahan/desa: tingkat tertinggi, jumlah kejadian, kejadian penentu                         |
+| `sungai`    | `hazard.tile_river`  | `sungai`                    | 6–14 | Titik pantau sungai dan sub-DAS dengan tingkat kejadian banjir pada `at` (0 bila tidak ada)                 |
+| `titik_api` | `ts.tile_hotspot`    | `titik_api`                 | 5–14 | Titik panas 24 jam sebelum `at`, ditandai bila anggota kejadian titik api                                   |
+
+Parameter `?at=` (RFC 3339, zona eksplisit) menggeser semua lapisan dinamis ke waktu lain untuk time slider; tidak valid = tile kosong (204). Tile di-cache Martin 30 detik; `Cache-Control` 1 hari untuk wilayah, 30 detik untuk yang lain. Basemap web memakai OpenFreeMap (gaya Dark untuk peta komando), bukan PMTiles self-host, supaya peta tetap terbuka saat backend di laptop mati.
+
+Terverifikasi di workspace asisten (PostgreSQL 16 + PostGIS 3.4, tanpa TimescaleDB, Go 1.27.3 dengan modcache titipan): migrasi 00010 sebagai `siaga_geo`; 6 test integrasi baru (`TestTile*`, data uji provinsi 99 tahun 2001) dan seluruh paket `internal/adapters/postgres` lulus; query penemuan fungsi Martin 2.1.0 (`query_available_function.sql` dari crate resminya) sebagai `siaga_tiles` menemukan tepat lima fungsi; tile didekode dengan `mapbox-vector-tile`; fungsi wilayah pada 5.367 poligon sintetis (±600 titik per poligon) di bawah 12 ms per tile untuk z5–z14. **Belum teruji di workspace:** Martin sendiri (binary 2.1.0 butuh Rust 1.98 untuk dibangun dari sumber, image tidak terjangkau). Martin asli diuji oleh job CI `database` (skrip `tiles-smoke.sh` terhadap wilayah Jawa Barat asli) dan `make tiles-smoke` di WSL.
+
+### Langkah di WSL (2b-1)
+
+```bash
+bash "/mnt/c/KULIAH/PROJECT CODE/siaga-titipan/terapkan-fase-2b-1.sh"   # cek hash, pasang, make check, commit
+git push                                                                # CI: job database menjalankan Martin asli
+make migrate                                                            # 00010: fungsi tile (ingest/geo boleh tetap jalan)
+make tiles                                                              # Martin di http://127.0.0.1:8084 (tarik image sekali)
+TILES_REQUIRE_REGIONS=1 make tiles-smoke                                # katalog, TileJSON, tile per sumber, at, Cache-Control
+# hentikan make geo dulu (relay-nya menguras hazard.outbox), lalu
+make test-integration                                                   # termasuk TestTile* sebagai siaga_tiles
+```
+
+Bila Martin keluar dengan `Illegal instruction`, CPU tidak mendukung x86-64-v3: ganti tag image di `deploy/compose/compose.lite.yaml` dengan `2.1.0-legacycpu`.
 
 ### Fase 2a-3: core-api di cluster
 

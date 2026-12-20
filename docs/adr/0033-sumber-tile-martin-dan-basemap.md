@@ -1,0 +1,32 @@
+# 0033. Sumber vector tile Martin dan basemap peta publik
+
+Tanggal: 2026-12-20 · Status: diterima
+
+## Konteks
+
+Peta publik (R1, fitur PRD F01 dan F08) butuh lapisan bisnis dari server: batas kelurahan/desa, kejadian aktif, wilayah terdampak, titik pantau banjir, dan titik panas. Ribuan poligon kelurahan terlalu berat sebagai GeoJSON, jadi dokumen arsitektur memilih Martin yang menyajikan vector tile langsung dari PostGIS. Time slider 72 jam (2f) juga harus bisa meminta keadaan lapisan pada waktu tertentu, termasuk data replay. Irisan 2b-1 menyiapkan sumber tile dan Martin di Compose; cluster, metrik di dashboard, dan uji beban menyusul di 2b-2.
+
+Role `siaga_tiles` sudah ada sejak Fase 0 dengan hak `SELECT` di schema `ref`, `hazard`, dan `ts`, tetapi belum dipakai.
+
+## Keputusan
+
+1. **Function source, bukan table source.** Setiap lapisan adalah fungsi PostgreSQL `(z, x, y[, query json]) → bytea` yang menyusun MVT sendiri. Table source Martin tidak bisa menggabungkan kejadian dengan detailnya, memilih tingkat wilayah per zoom, atau menyaring waktu. Lima sumber: `wilayah` (`ref.tile_region`), `kejadian` (`hazard.tile_event`, lapisan `kejadian` dan `kejadian_area`), `terdampak` (`hazard.tile_impact`), `sungai` (`hazard.tile_river`), dan `titik_api` (`ts.tile_hotspot`).
+2. **Fungsi milik geo-processor, di schema pemilik datanya** (migrasi 00010). Tabel dan fungsi tile berubah di migrasi yang sama, sehingga perubahan skema yang merusak tile tertangkap test integrasi geo-processor. Schema `tiles` milik `siaga_tiles` tidak dipakai: membuatnya butuh hak `CREATE` di database yang tidak dimiliki role layanan, dan migrasinya akan bergantung pada tabel schema lain tanpa bisa mengujinya bersama. `EXECUTE` dicabut dari `PUBLIC` dan hanya diberikan ke `siaga_tiles`; role layanan lain tidak bisa memanggilnya.
+3. **Fungsi `*_features` terpisah dari fungsi MVT.** Fungsi `*_features` mengembalikan baris fitur (geometri tile dan atribut). Test memeriksa baris itu tanpa perlu dekoder MVT, sedangkan fungsi `tile_*` hanya membungkusnya dengan `ST_AsMVT`. Martin tidak menerbitkan fungsi `*_features` karena tanda tangannya tidak cocok dengan function source.
+4. **Parameter `at` untuk time slider.** Nilainya waktu RFC 3339 dengan zona eksplisit. Kosong berarti sekarang, waktu di masa depan dipotong ke sekarang, dan nilai yang tidak valid menghasilkan tile kosong (Martin menjawab 204) daripada ditebak. Kejadian tampil bila `occurred_at ≤ at < expires_at`, belum berakhir pada `at`, berstatus `active` atau `expired`, dan bukan latihan. Kejadian `merged` sudah diwakili kejadian yang bertahan, `retracted` ditarik sumbernya. Jadi kejadian yang sekarang sudah kedaluwarsa tetap tampil saat slider mundur ke masanya. `occurred_at`, bukan `detected_at`, dipakai karena data replay dan backfill mendeteksi kejadian lama jauh setelah terjadi. Titik panas tampil 24 jam sebelum `at`, titik pantau banjir mendapat tingkat kejadian banjir yang tampil pada `at` (0 bila tidak ada).
+5. **Tingkat wilayah mengikuti zoom.** Provinsi di bawah z5, kabupaten/kota z5–8, kecamatan z9–10, kelurahan/desa z11 ke atas. Lapisan `wilayah_label` berisi `ref.region.label_point` (titik yang dijamin di dalam poligon), jadi label multipoligon tidak berulang. Poligon disederhanakan setengah piksel sebelum dipotong ke tile; `ST_AsMVTGeom` tetap memakai buffer 64 dan extent 4096.
+6. **Martin 2.1.0 dengan konfigurasi eksplisit** (`deploy/martin/martin.yaml`). Penemuan otomatis dimatikan supaya tabel lain yang bisa dibaca `siaga_tiles` tidak terbuka. Tile cache di memori dibuang setelah 30 detik karena kejadian berubah tiap polling, dengan batas idle 5 menit (menutup GHSA-fqq6-m93g-6cm3). Header `Cache-Control` `public, max-age=86400` untuk wilayah dan `public, max-age=30` untuk lapisan yang berubah. Klien membulatkan `at` ke menit supaya kunci cache sama. Kejadian baru tetap sampai ke peta seketika lewat realtime-gateway (2c); tile hanya lapisan dasarnya.
+7. **Basemap OpenFreeMap, bukan PMTiles self-host.** Rencananya backend jalan di laptop atau VM gratis di balik Cloudflare Tunnel, sedangkan web di Vercel harus tetap terbuka (mode replay) saat backend mati (Rencana Fase 2, bagian 5). Basemap self-host akan ikut mati dan menambah lalu lintas tunnel untuk setiap tile jalan dan bangunan. OpenFreeMap tidak butuh key, tidak punya batas permintaan untuk web, mengizinkan penggunaan komersial, dan menyediakan gaya Positron, Bright, Liberty, Dark, dan Fiord (Dark untuk peta komando). Atribusi "OpenFreeMap © OpenMapTiles, Data from OpenStreetMap" ditambahkan MapLibre. Risikonya instans publik tanpa SLA. Karena itu URL gaya dibuat bisa diatur di web (2e), dan unduhan planet mingguan OpenFreeMap dalam format PMTiles bisa disajikan Martin bila perlu pindah. PMTiles buatan sendiri tetap dipakai untuk peta offline mobile (Fase 6), sesuai dokumen arsitektur.
+8. **Martin di Compose hanya lewat profil `tiles`** (`make tiles`, port 8084). Fungsinya dibuat `make migrate`, jadi Martin tidak ikut `make up` di clone baru yang belum bermigrasi. `make tiles-smoke` (`scripts/tiles-smoke.sh`) memeriksa katalog, TileJSON, satu tile per sumber, parameter `at`, `Cache-Control`, dan metrik. Job CI `database` menjalankan skrip yang sama terhadap Martin asli dan wilayah Jawa Barat yang baru diimpor.
+
+## Alternatif
+
+- **pg_tileserv atau Tegola.** pg_tileserv mendukung function source tetapi tidak punya cache tile bawaan; Tegola memakai konfigurasi per lapisan SQL di file, sehingga query tile terpisah dari migrasi yang mengubah tabelnya. Martin sudah dipilih dokumen arsitektur, sedang aktif dikembangkan, dan menyediakan metrik Prometheus.
+- **GeoJSON dari core-api.** Cocok untuk detail satu kejadian (ADR 0029), tidak untuk 5.957 poligon kelurahan per tampilan.
+- **Tile pra-render (PMTiles) untuk wilayah.** Batas wilayah jarang berubah, tetapi fungsi tile wilayah sudah cepat (di bawah 12 ms per tile pada 5.367 poligon sintetis berisi ±600 titik) dan berada di balik cache, jadi satu jalur lebih sederhana daripada dua.
+
+## Konsekuensi
+
+- Satu layanan siap pakai baru (Martin, Rust, image tanpa shell dan berjalan non-root; pemakaian RAM diukur di cluster pada 2b-2). Image x86_64 butuh CPU x86-64-v3 (AVX2); di CPU lebih tua pakai tag `-legacycpu`.
+- Fungsi tile adalah kontrak publik baru. Mengganti nama lapisan atau atribut memecah gaya peta di web, jadi perubahan itu dicatat di ADR berikutnya, sama seperti kontrak OpenAPI.
+- Kode tidak bertambah di layanan Go. Biaya Rp0 tetap: OpenFreeMap gratis, Martin self-host.
