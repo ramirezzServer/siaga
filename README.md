@@ -44,6 +44,7 @@ make backfill-openaq FROM=2026-09-26 TO=2026-09-27   # isi ulang jam OpenAQ yang
 make obs-up           # Grafana + Prometheus + Tempo + Loki lokal, dashboard di http://127.0.0.1:3300
 make images-smoke     # build image ingest, geo-processor, core-api dan uji asap (sama dengan CI)
 make core-load        # uji beban core-api dengan k6: p95 < 200 ms per endpoint (TARGET=lokal untuk make core)
+make tiles-load       # uji beban Martin dengan k6: p95 < 200 ms per sumber tile (TARGET=lokal untuk make tiles)
 make k8s-check        # render manifest Kubernetes lokal + prod, validasi skema, config Collector, dan enkripsi secret
 ```
 
@@ -53,7 +54,7 @@ Payload mentah setiap sumber diarsipkan ke Garage (bucket `siaga-arsip`, awalan 
 
 ingest dan geo-processor diinstrumentasi OpenTelemetry: satu gempa bisa dilacak dalam satu trace dari polling sumber, arsip, NATS, query PostgreSQL, sampai `hazard.quake.created` terbit, dan dashboard "SIAGA — Pipa data" menampilkan keterlambatan dan galat tiap sumber, sisa kuota request, antrean NATS, latensi pipa, dan query lambat (ADR 0015). Isi `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318` di `.env` setelah `make obs-up`, atau arahkan ke Grafana Cloud ([docs/setup/grafana-cloud.md](docs/setup/grafana-cloud.md)).
 
-Profil full (Kubernetes lokal, sama dengan produksi): `make k3d-up && make tilt`. Image layanan Go (amd64 + arm64, distroless, non-root) dibangun CI dan di `main` didorong ke `ghcr.io/ramirezzserver/siaga-<layanan>` dengan SBOM dan tanda tangan cosign; manifest Kustomize ada di `deploy/k8s` (ADR 0016). Di cluster, ingest mengarsipkan ke Garage (CronJob `archive-maintenance` mencadangkan dan memangkasnya setiap hari), semua telemetri lewat OTel Collector (satu-satunya pemegang token Grafana Cloud, sekaligus pengumpul metrik NATS dan Garage), seluruh namespace default deny dengan izin jaringan eksplisit per komponen, dan secret produksi disimpan terenkripsi SOPS + age di repo (`make secrets-prod`, ADR 0017, [docs/setup/secrets.md](docs/setup/secrets.md)).
+Profil full (Kubernetes lokal, sama dengan produksi): `make k3d-up && make tilt`; API publik di http://api.siaga.localhost/v1/hazards dan vector tile di http://tiles.siaga.localhost/catalog lewat Traefik (ADR 0032, 0034). Image layanan Go (amd64 + arm64, distroless, non-root) dibangun CI dan di `main` didorong ke `ghcr.io/ramirezzserver/siaga-<layanan>` dengan SBOM dan tanda tangan cosign; manifest Kustomize ada di `deploy/k8s` (ADR 0016). Di cluster, ingest mengarsipkan ke Garage (CronJob `archive-maintenance` mencadangkan dan memangkasnya setiap hari), semua telemetri lewat OTel Collector (satu-satunya pemegang token Grafana Cloud, sekaligus pengumpul metrik NATS, Garage, dan Martin), seluruh namespace default deny dengan izin jaringan eksplisit per komponen, dan secret produksi disimpan terenkripsi SOPS + age di repo (`make secrets-prod`, ADR 0017, [docs/setup/secrets.md](docs/setup/secrets.md)).
 
 ## Struktur
 

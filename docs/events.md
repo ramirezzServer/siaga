@@ -21,7 +21,7 @@ Event antar-layanan didefinisikan di `contracts/proto` dan dikirim lewat NATS Je
 | `DLQ`    | `dlq.>`    | 30 hari | 24 jam           | 256 MiB      | bersama       |
 | `STATUS` | `status.>` | 2 hari  | 1 jam            | 64 MiB       | ingest        |
 
-Pemilik adalah satu-satunya layanan yang membuat dan memperbarui konfigurasi stream (`natsx.EnsureStream` menolak layanan lain), sama seperti satu role pemilik per schema database. `DLQ` milik bersama (`streams.OwnerShared`): setiap konsumen memastikan stream ada, dengan konfigurasi yang selalu berasal dari `libs/go/contracts/streams`.
+Pemilik adalah satu-satunya layanan yang membuat dan memperbarui konfigurasi stream (`natsx.EnsureStream` menolak layanan lain), sama seperti satu role pemilik per schema database. `DLQ` milik bersama (`streams.OwnerShared`): setiap konsumen memastikan stream ada, dengan konfigurasi yang selalu berasal dari `libs/go/contracts/streams`. Di cluster lokal, tempat ingest tidak otomatis jalan, `ingest -streams` (resource Tilt `nats-streams`) membuat `RAW` dan `STATUS` lalu keluar tanpa menyentuh sumber data, supaya consumer geo-processor bisa dibuat (ADR 0034).
 
 ## Consumer
 

@@ -2,13 +2,43 @@
 
 Dokumen ini adalah titik lanjut untuk sesi kerja berikutnya, termasuk chat baru dengan asisten AI. Perbarui setiap akhir sesi.
 
-## Status: Fase 2, irisan 2b-1 (sumber tile Martin, ADR 0033); verifikasi cluster 2a-3 menunggu `cek-2a-3.sh`; berikutnya 2b-2 (Martin di cluster)
+## Status: Fase 2, irisan 2b-2 (Martin di cluster, ADR 0034); 2b-1 dan 2a-3 terverifikasi; berikutnya 2c (realtime-gateway)
 
 Fase 0 sampai 1e-3c-3 ter-commit dan terverifikasi, termasuk fix dokumen CAP basi (ADR 0028), lalu gerbang 1f: **1f-1** demo Fase 1 (12 jam Compose lite, lulus) dan **1f-2** profil full k3d dari kondisi bersih (semua pod Ready, pipa data jalan di cluster, pemakaian RAM terukur). Rencana Fase 2 ada di dokumen proyek "SIAGA — Rencana Fase 2" (irisan 2a–2h, ADR 0029 untuk core-api publik read-only). Replay penuh arsip CAP menemukan dokumen basi (file CAP belum ditimpa saat entri RSS baru muncul) yang membuat Poller menerbitkan ulang pesan lama dan melewatkan pesan baru; dua peringatan Jawa Barat (27 Sep, 20 Okt) hilang karenanya. Fase 1e dipecah: **1e-1** arsip Garage + replay, **1e-2a** OpenTelemetry + dashboard, **1e-2b** deploy (**1e-2b-1** image + CI + manifest, **1e-2b-2** Garage dan Collector di cluster, SOPS, default deny, **1e-2b-3** retensi dan backup arsip), **1e-3** backfill + kalibrasi. 1e-3 dipecah lagi: **1e-3a** pengisian ulang OpenAQ, replay prakiraan BMKG + OpenAQ, peta pemeriksaan titik sungai, **1e-3b** reanalisis GloFAS → ambang banjir → `hazard.flood.*` (**1e-3b-1** pemilihan sel dari reanalisis; **1e-3b-2a** alat ambang banjir dan ambang indeks hujan 7 sub-DAS; **1e-3b-2b** konektor hujan sub-DAS, ambang di geo-processor, `hazard.flood.*`), **1e-3c** dipecah (ADR 0023): **1e-3c-1a** arsip FIRMS dan laporan kalibrasi titik api, **1e-3c-1b** saringan dan aturan terpilih, `hazard.fire.*`, **1e-3c-2** set berlabel T4 dan radius dirasakan (ADR 0024: **1e-3c-2a** alat dan set berlabel T4 dari ISC Bulletin; **1e-3c-2c** keputusan ambang, ADR 0025; **1e-3c-2b** radius dirasakan, ADR 0026), **1e-3c-3** replay CAP.
 
-Irisan 2a dipecah: **2a-1** kontrak dan core-api baca publik (selesai, `0d4d20e`), **2a-2** status sumber data yang tahan restart (`/v1/sources`; temuan 1f-1; selesai, terverifikasi 16 Des), **2a-3** core-api di cluster (image, manifest, Tilt, NetworkPolicy, OpenTelemetry, k6; di-push `79c18ad`, CI hijau, verifikasi cluster menunggu `cek-2a-3.sh`).
+Irisan 2a dipecah: **2a-1** kontrak dan core-api baca publik (selesai, `0d4d20e`), **2a-2** status sumber data yang tahan restart (`/v1/sources`; temuan 1f-1; selesai, terverifikasi 16 Des), **2a-3** core-api di cluster (image, manifest, Tilt, NetworkPolicy, OpenTelemetry, k6; di-push `79c18ad`, CI hijau, terverifikasi di cluster 20 Des).
 
-Irisan 2b dipecah: **2b-1** fungsi tile, Martin di Compose, keputusan basemap (irisan ini), **2b-2** Martin di cluster (manifest, NetworkPolicy, Ingress `tiles.siaga.localhost`, metrik ke Collector dan dashboard, uji beban k6).
+Irisan 2b dipecah: **2b-1** fungsi tile, Martin di Compose, keputusan basemap (di-push `28503b0`, CI hijau, `make tiles-smoke` lulus di WSL), **2b-2** Martin di cluster (manifest, NetworkPolicy, Ingress `tiles.siaga.localhost`, metrik ke Collector dan dashboard, uji beban k6; irisan ini), ditambah `ingest -streams` untuk cluster tanpa ingest.
+
+### Fase 2b-2: Martin di cluster
+
+Keputusan lengkap di ADR 0034.
+
+| Bagian    | Isi                                                                                                                                                                                                                                                                                            | Terverifikasi di workspace asisten                                                                                                                                                           |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Manifest  | `deploy/k8s/apps/martin` (Deployment RollingUpdate, Service, NetworkPolicy, ConfigMap dari `martin.yaml` yang dipindah ke folder ini), Ingress lokal `tiles.siaga.localhost` (hanya `/catalog` dan prefix per sumber), `siaga-db` dan Collector mengizinkan Martin, overlay prod tanpa Ingress | `kustomize build` local + prod (prod juga tanpa `LoadRestrictionsNone`), kubeconform 1.33, Trivy config prod 0 temuan                                                                        |
+| TLS       | `sslmode=verify-full&application_name=martin` + `--ca-root-file` CA CloudNativePG                                                                                                                                                                                                              | Binary resmi Martin 2.1.0 dengan argumen yang sama terhadap PostgreSQL 16 bersertifikat `siaga-db-rw`: `TLSv1.3`; tanpa CA handshake gagal; `tiles-smoke.sh` lulus dengan fungsi tile tiruan |
+| Metrik    | Scrape `martin:3000/_/metrics` di Collector, probe dan scrape dibuang                                                                                                                                                                                                                          | Martin → Collector 0.161.0 → OTLP Prometheus 3.17: keempat panel baru dan "Target scrape" berisi data `job="siaga/martin"`                                                                   |
+| Dashboard | Baris "Vector tile (Martin)": p95 per pola rute (garis 200 ms), status, hit cache dan permintaan per zoom                                                                                                                                                                                      | Impor ulang (Overwrite) di Grafana Cloud                                                                                                                                                     |
+| Beban     | `tests/load/tiles.js`, `make tiles-load` (100 tile/dtk, p95 < 200 ms per sumber)                                                                                                                                                                                                               | k6 2.4 ke Martin lokal: lulus (angka tidak berarti, data tiruan)                                                                                                                             |
+| Stream    | `ingest -streams` + resource Tilt `nats-streams` sebelum geo-processor                                                                                                                                                                                                                         | Belum: tidak ada modul Go baru di workspace (proxy Go tertutup); diuji `make check` di skrip terapkan dan `cek-2b-2.sh`                                                                      |
+
+### Langkah di WSL (2b-2)
+
+```bash
+bash "/mnt/c/KULIAH/PROJECT CODE/siaga-titipan/terapkan-fase-2b-2.sh"   # cek hash, pasang, make check, commit
+git push                                                                # CI: database (Martin, path config baru), manifests
+# Tilt yang masih jalan memuat ulang Tiltfile sendiri; kalau macet: Ctrl+C lalu make tilt
+bash "/mnt/c/KULIAH/PROJECT CODE/siaga-titipan/cek-2b-2.sh"             # stream, smoke, Traefik, TLS, NetworkPolicy, k6, RAM
+```
+
+Masih tertunda dari 2b-1: `make test-integration` di WSL (hentikan `make geo` dulu), dan sapuan prakiraan BMKG yang ditolak ingest (`struktur payload BMKG berubah: langkah … tanpa nilai tp`) menunggu contoh respons untuk diperiksa.
+
+### Verifikasi 2a-3 di cluster (20 Des, `cek-2a-3.sh` di `cb9300d`)
+
+0 GAGAL. Tiga API lewat Traefik 200, `/readyz` tidak keluar (404), koneksi core-api `TLSv1.3`, NetworkPolicy menutup 1.1.1.1:443 dan `nats:4222`, telemetri trace/metrics/logs aktif. k6 50/dtk selama 1 menit: 3.002 permintaan, 0 galat, p95 per endpoint 6,4–82 ms (terdampak paling lambat, feed semua 27 ms). Pemakaian: semua pod 763 MiB (PostgreSQL 226, Collector 116, Traefik 99, core-api 78, CNPG 70, NATS 50, CoreDNS 45, geo-processor 23), node k3d 1,9 GiB, CPU node 0,76 core saat k6. Run pertama (21.48) dijalankan saat Tilt masih membangun image; run 23.52 dijalankan setelah fix Tilt `cb9300d`.
+
+Dua temuan dari sesi itu sudah ditangani: siaga-db tertahan menunggu ImageCatalog di sesi Tilt baru (`cb9300d`), dan geo-processor cluster tidak Ready tanpa stream `STATUS` milik ingest (stream dibuat tangan lewat nats-box, lalu diselesaikan di 2b-2 dengan `ingest -streams`). Mailpit `ImagePullBackOff` sejak 4 hari (tidak dipakai; `make k3d-pull` bila perlu).
 
 ### Fase 2b-1: sumber tile Martin
 
