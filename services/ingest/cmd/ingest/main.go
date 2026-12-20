@@ -3,6 +3,7 @@
 //
 //	ingest                         # jalan terus (mode layanan)
 //	ingest -once -publish=false    # rekam payload sekali ke arsip, tanpa NATS
+//	ingest -streams                # buat/perbarui stream RAW dan STATUS lalu keluar
 //
 // Konektor: gempa BMKG dan USGS (raw.quake.*), peringatan dini cuaca BMKG
 // (bmkg-cap, raw.weather.bmkg), sapuan prakiraan BMKG per kelurahan/desa
@@ -117,6 +118,44 @@ type settings struct {
 	firmsKey      string
 	firmsBaseURL  string
 	firmsBox      area.Box
+}
+
+// ensureStreams membuat atau memperbarui stream milik ingest: RAW (data
+// sumber) dan STATUS (hasil polling, ADR 0030).
+func ensureStreams(ctx context.Context, js jetstream.JetStream) error {
+	for _, s := range []streams.Spec{streams.Raw, streams.Status} {
+		if _, err := natsx.EnsureStream(ctx, js, s, service); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// setupStreamsOnly menyiapkan stream milik ingest tanpa menjalankan konektor.
+// Dipakai Tilt (resource nats-streams) di cluster lokal, tempat ingest sengaja
+// tidak dinyalakan otomatis: tanpa stream RAW dan STATUS, consumer
+// geo-processor tidak bisa dibuat dan pod-nya tidak pernah Ready (ADR 0034).
+// Konfigurasi stream tetap dari satu sumber (libs/go/contracts/streams) dan
+// hanya pemiliknya yang membuatnya. Batas 2 menit memberi waktu port-forward
+// NATS Tilt tersambung (natsx.Connect mencoba ulang).
+func setupStreamsOnly(ctx context.Context, natsURL string, log *slog.Logger) error {
+	nc, err := natsx.Connect(natsURL, service, log)
+	if err != nil {
+		return err
+	}
+	defer nc.Close()
+	js, err := jetstream.New(nc)
+	if err != nil {
+		return fmt.Errorf("jetstream: %w", err)
+	}
+	setupCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	if err := ensureStreams(setupCtx, js); err != nil {
+		return err
+	}
+	log.Info("stream siap", slog.String("nats", nc.ConnectedUrlRedacted()),
+		slog.Any("stream", []string{streams.Raw.Name, streams.Status.Name}))
+	return nil
 }
 
 func config(lookup envx.Lookup) (settings, error) {
@@ -498,6 +537,7 @@ func run() error {
 	once := flag.Bool("once", false, "polling setiap konektor sekali lalu keluar")
 	publish := flag.Bool("publish", true, "terbitkan event ke NATS; false untuk merekam payload saja")
 	forecastSample := flag.Int("forecast-sample", 20, "jumlah kode prakiraan pada mode -once bila INGEST_FORECAST_LIMIT kosong")
+	streamsOnly := flag.Bool("streams", false, "buat atau perbarui stream RAW dan STATUS (milik ingest) lalu keluar")
 	flag.Parse()
 
 	cfg, err := config(envx.OS)
@@ -506,6 +546,10 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	if *streamsOnly {
+		return setupStreamsOnly(ctx, cfg.natsURL, logx.New(os.Stderr, service, cfg.logLevel))
+	}
 
 	tel, err := otelx.Setup(ctx, otelx.Options{Service: service, Version: version, Log: logx.New(os.Stderr, service, cfg.logLevel)})
 	if err != nil {
@@ -547,10 +591,7 @@ func run() error {
 			return fmt.Errorf("jetstream: %w", err)
 		}
 		setupCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		_, err = natsx.EnsureStream(setupCtx, js, streams.Raw, service)
-		if err == nil {
-			_, err = natsx.EnsureStream(setupCtx, js, streams.Status, service)
-		}
+		err = ensureStreams(setupCtx, js)
 		cancel()
 		if err != nil {
 			return err
