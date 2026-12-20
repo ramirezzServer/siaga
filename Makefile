@@ -28,6 +28,10 @@ GEO_DATABASE_URL_SAFE = postgres://siaga_geo:***@localhost:$(POSTGRES_PORT)/$(PO
 # core-api memakai role siaga_core: hanya SELECT di skema hazard, ref, ts (ADR 0029).
 CORE_DATABASE_URL ?= postgres://siaga_core:$(SIAGA_CORE_PASSWORD)@localhost:$(POSTGRES_PORT)/$(POSTGRES_DB)?sslmode=disable
 CORE_DATABASE_URL_SAFE = postgres://siaga_core:***@localhost:$(POSTGRES_PORT)/$(POSTGRES_DB)
+# Martin memakai role siaga_tiles: hanya EXECUTE fungsi tile dan SELECT tabel
+# yang dibacanya (ADR 0033). Dari laptop dipakai test integrasi.
+TILES_DATABASE_URL ?= postgres://siaga_tiles:$(SIAGA_TILES_PASSWORD)@localhost:$(POSTGRES_PORT)/$(POSTGRES_DB)?sslmode=disable
+MARTIN_URL ?= http://127.0.0.1:$(or $(MARTIN_PORT),8084)
 # Arsip payload mentah ingest di Garage (ADR 0014), dan folder lokal untuk
 # rekaman sampel (ingest-record) serta arsip fase 1a–1d sebelum Garage.
 INGEST_ARCHIVE_URL ?= s3://$(or $(ARCHIVE_BUCKET),siaga-arsip)/raw?endpoint=http://127.0.0.1:$(or $(GARAGE_S3_PORT),3900)
@@ -53,15 +57,15 @@ hooks: ## Pasang git hook (gitleaks, lint, commitlint)
 	pnpm exec lefthook install
 
 ##@ Lingkungan lokal (Compose lite)
-.PHONY: up down reset logs psql obs-up obs-down
+.PHONY: up down reset logs psql obs-up obs-down tiles tiles-down tiles-smoke
 up: env ## Jalankan PostgreSQL, NATS, Valkey, Garage, Mailpit
 	$(COMPOSE) up -d --build --wait
 
-down: ## Hentikan layanan, termasuk Grafana lokal (data tetap)
-	$(COMPOSE) --profile obs down
+down: ## Hentikan layanan, termasuk Grafana lokal dan Martin (data tetap)
+	$(COMPOSE) --profile obs --profile tiles down
 
 reset: ## Hapus semua data lokal lalu mulai ulang dari nol
-	$(COMPOSE) --profile obs down -v
+	$(COMPOSE) --profile obs --profile tiles down -v
 	$(MAKE) up
 
 obs-up: env ## Jalankan Grafana + Prometheus + Tempo + Loki lokal (~1 GB RAM), dashboard di http://127.0.0.1:3300
@@ -73,6 +77,16 @@ obs-up: env ## Jalankan Grafana + Prometheus + Tempo + Loki lokal (~1 GB RAM), d
 
 obs-down: ## Hentikan Grafana lokal (data telemetri tetap)
 	$(COMPOSE) --profile obs stop lgtm
+
+tiles: env ## Jalankan Martin (vector tile, butuh `make up migrate`); katalog di http://127.0.0.1:8084/catalog
+	$(COMPOSE) --profile tiles up -d --wait martin
+	@echo "Martin: $(MARTIN_URL)/catalog (cek: make tiles-smoke)"
+
+tiles-down: ## Hentikan Martin
+	$(COMPOSE) --profile tiles stop martin
+
+tiles-smoke: ## Cek Martin: katalog, TileJSON, tile per sumber, parameter at, Cache-Control (MARTIN_URL)
+	@scripts/tiles-smoke.sh "$(MARTIN_URL)"
 
 logs: ## Ikuti log semua layanan
 	$(COMPOSE) logs -f
@@ -254,7 +268,8 @@ test-go:
 
 test-integration: ## Test integrasi (butuh `make up migrate`; paket dijalankan berurutan karena berbagi database)
 	@echo "test integrasi geo-processor ($(GEO_DATABASE_URL_SAFE))"
-	@cd services/geo-processor && SIAGA_TEST_DATABASE_URL="$(GEO_DATABASE_URL)" go test -race -count=1 -p 1 -tags integration ./...
+	@cd services/geo-processor && SIAGA_TEST_DATABASE_URL="$(GEO_DATABASE_URL)" SIAGA_TEST_TILES_DATABASE_URL="$(TILES_DATABASE_URL)" \
+	  go test -race -count=1 -p 1 -tags integration ./...
 	@echo "test integrasi ingest (Garage http://127.0.0.1:$(or $(GARAGE_S3_PORT),3900))"
 	@cd services/ingest && SIAGA_TEST_S3_ENDPOINT="http://127.0.0.1:$(or $(GARAGE_S3_PORT),3900)" go test -race -count=1 -tags integration ./internal/adapters/s3archive/
 	@echo "test integrasi core-api ($(CORE_DATABASE_URL_SAFE))"

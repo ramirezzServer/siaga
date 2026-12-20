@@ -1,0 +1,65 @@
+# Konfigurasi Martin 2.x (ADR 0033): vector tile peta publik dari fungsi
+# PostGIS milik geo-processor (migrasi 00010). Dipakai Compose (make tiles)
+# dan, mulai 2b-2, cluster. Martin hanya menyajikan fungsi yang didaftarkan di
+# sini; penemuan otomatis dimatikan supaya fungsi atau tabel lain yang bisa
+# dibaca siaga_tiles tidak ikut terbuka.
+#
+# Fungsi kejadian, terdampak, sungai, dan titik_api menerima parameter query
+# `at` (RFC 3339 dengan zona, mis. ?at=2026-12-20T03:00:00Z) untuk time
+# slider. Klien membulatkan `at` ke menit supaya cache tile terpakai.
+listen_addresses: "0.0.0.0:3000"
+worker_processes: 2
+web_ui: disable
+observability:
+  metrics:
+    add_labels:
+      service: martin
+
+# Cache tile di memori. Data kejadian berubah tiap polling, jadi tile dibuang
+# setelah 30 detik; batas idle juga menutup GHSA-fqq6-m93g-6cm3 (tile kosong
+# memenuhi memori).
+cache:
+  size_mb: 64
+  tile_expiry: 30s
+  tile_idle_timeout: 5m
+
+postgres:
+  connection_string: ${TILES_DATABASE_URL}
+  pool_size: 4
+  auto_publish: false
+  functions:
+    wilayah:
+      schema: ref
+      function: tile_region
+      minzoom: 0
+      maxzoom: 14
+      bounds: [105.0, -8.0, 109.0, -5.5]
+      cache_control: public, max-age=86400
+    kejadian:
+      schema: hazard
+      function: tile_event
+      minzoom: 0
+      maxzoom: 14
+      bounds: [94.0, -12.0, 142.0, 7.0]
+      cache_control: public, max-age=30
+    terdampak:
+      schema: hazard
+      function: tile_impact
+      minzoom: 9
+      maxzoom: 14
+      bounds: [94.0, -12.0, 142.0, 7.0]
+      cache_control: public, max-age=30
+    sungai:
+      schema: hazard
+      function: tile_river
+      minzoom: 6
+      maxzoom: 14
+      bounds: [105.0, -8.0, 109.0, -5.5]
+      cache_control: public, max-age=30
+    titik_api:
+      schema: ts
+      function: tile_hotspot
+      minzoom: 5
+      maxzoom: 14
+      bounds: [94.0, -12.0, 142.0, 7.0]
+      cache_control: public, max-age=30

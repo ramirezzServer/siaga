@@ -95,6 +95,24 @@ services:
       - ../observability/grafana/provisioning/siaga-dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/siaga.yaml:ro
       - ../observability/grafana/dashboards:/otel-lgtm/grafana/conf/provisioning/dashboards/siaga:ro
 
+  # Vector tile dari fungsi PostGIS (ADR 0033), hanya dengan `make tiles`
+  # (profil tiles): fungsinya dibuat `make migrate`, jadi Martin tidak ikut
+  # `make up` di clone baru. Katalog: http://127.0.0.1:8084/catalog.
+  # Image tanpa shell; HEALTHCHECK bawaannya (`martin health`) dipakai --wait.
+  martin:
+    image: ghcr.io/maplibre/martin:2.1.0
+    profiles: ["tiles"]
+    command: ["--config", "/config/martin.yaml"]
+    environment:
+      TILES_DATABASE_URL: postgres://siaga_tiles:${SIAGA_TILES_PASSWORD:?jalankan make env}@postgres:5432/${POSTGRES_DB:-siaga}?sslmode=disable
+    volumes:
+      - ../martin/martin.yaml:/config/martin.yaml:ro
+    ports:
+      - "127.0.0.1:${MARTIN_PORT:-8084}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   mailpit:
     image: axllent/mailpit:latest
     ports:
