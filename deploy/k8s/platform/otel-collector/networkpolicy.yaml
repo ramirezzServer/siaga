@@ -1,6 +1,6 @@
 # Collector menerima OTLP dari pod mana pun di namespace siaga (semua layanan
 # mengirim telemetri) dan keluar hanya ke: sidecar exporter NATS, admin API
-# Garage, dan tujuan OTLP di internet (HTTPS, bukan alamat privat). Overlay
+# Garage, metrik Martin, dan tujuan OTLP di internet (HTTPS, bukan alamat privat). Overlay
 # lokal menambah policy untuk Grafana lokal di laptop (otel-collector-lokal).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -31,6 +31,12 @@ spec:
               app.kubernetes.io/name: garage
       ports:
         - { port: 3903, protocol: TCP }
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: martin
+      ports:
+        - { port: 3000, protocol: TCP }
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0

@@ -1,8 +1,13 @@
 # Konfigurasi Martin 2.x (ADR 0033): vector tile peta publik dari fungsi
-# PostGIS milik geo-processor (migrasi 00010). Dipakai Compose (make tiles)
-# dan, mulai 2b-2, cluster. Martin hanya menyajikan fungsi yang didaftarkan di
+# PostGIS milik geo-processor (migrasi 00010). Satu file untuk Compose
+# (make tiles), job CI database, dan cluster (ConfigMap dari kustomization di
+# folder ini, ADR 0034). Martin hanya menyajikan fungsi yang didaftarkan di
 # sini; penemuan otomatis dimatikan supaya fungsi atau tabel lain yang bisa
 # dibaca siaga_tiles tidak ikut terbuka.
+#
+# Koneksi: TILES_DATABASE_URL. Di cluster koneksinya TLS verify-full; CA
+# CloudNativePG diberikan lewat argumen --ca-root-file di Deployment, bukan di
+# sini, supaya Compose (sslmode=disable) tetap memakai file yang sama.
 #
 # Fungsi kejadian, terdampak, sungai, dan titik_api menerima parameter query
 # `at` (RFC 3339 dengan zona, mis. ?at=2026-12-20T03:00:00Z) untuk time
@@ -10,6 +15,8 @@
 listen_addresses: "0.0.0.0:3000"
 worker_processes: 2
 web_ui: disable
+# Metrik Prometheus di /_/metrics (tidak dibuka lewat Ingress), di-scrape OTel
+# Collector di cluster.
 observability:
   metrics:
     add_labels:

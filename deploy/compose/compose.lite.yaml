@@ -106,7 +106,7 @@ services:
     environment:
       TILES_DATABASE_URL: postgres://siaga_tiles:${SIAGA_TILES_PASSWORD:?jalankan make env}@postgres:5432/${POSTGRES_DB:-siaga}?sslmode=disable
     volumes:
-      - ../martin/martin.yaml:/config/martin.yaml:ro
+      - ../k8s/apps/martin/martin.yaml:/config/martin.yaml:ro
     ports:
       - "127.0.0.1:${MARTIN_PORT:-8084}:3000"
     depends_on:

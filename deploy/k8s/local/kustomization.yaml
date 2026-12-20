@@ -16,6 +16,8 @@ resources:
   - ../apps/geo-processor
   - ../apps/core-api
   - core-api-ingress.yaml
+  - ../apps/martin
+  - martin-ingress.yaml
 configMapGenerator:
   - name: siaga-db-bootstrap
     files:

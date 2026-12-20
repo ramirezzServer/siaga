@@ -247,7 +247,7 @@ felt-radius: ## Kalibrasi radius dirasakan gempa dari arsip gempadirasakan BMKG 
 	  pnpm exec prettier --write --log-level warn docs/calibration/radius-dirasakan.md ;; esac
 
 ##@ Kualitas
-.PHONY: gen lint lint-go test test-go test-integration core-load fuzz check
+.PHONY: gen lint lint-go test test-go test-integration core-load tiles-load fuzz check
 gen: ## Generate ulang kode dari kontrak (proto + OpenAPI)
 	pnpm run gen
 
@@ -281,12 +281,18 @@ test-integration: ## Test integrasi (butuh `make up migrate`; paket dijalankan b
 # jalur yang sama dengan produksi. Lokal: ke `make core` di laptop.
 ifeq ($(TARGET),lokal)
 CORE_LOAD_ARGS = --add-host host.docker.internal:host-gateway -e BASE_URL=http://host.docker.internal:8083
+TILES_LOAD_ARGS = --add-host host.docker.internal:host-gateway -e BASE_URL=http://host.docker.internal:$(or $(MARTIN_PORT),8084)
 else
 CORE_LOAD_ARGS = --network k3d-siaga -e BASE_URL=http://k3d-siaga-serverlb -e HOST_HEADER=api.siaga.localhost
+TILES_LOAD_ARGS = --network k3d-siaga -e BASE_URL=http://k3d-siaga-serverlb -e HOST_HEADER=tiles.siaga.localhost
 endif
 core-load: ## Uji beban core-api dengan k6, NFR p95 < 200 ms per endpoint (TARGET=lokal, RATE=50, DURATION=60s)
 	@docker run --rm -i $(CORE_LOAD_ARGS) -e RATE="$(or $(RATE),50)" -e DURATION="$(or $(DURATION),60s)" \
 	  $(K6_IMAGE) run --quiet --no-usage-report - < tests/load/core-api.js
+
+tiles-load: ## Uji beban Martin dengan k6, p95 < 200 ms per sumber tile (TARGET=lokal, RATE=100, DURATION=60s)
+	@docker run --rm -i $(TILES_LOAD_ARGS) -e RATE="$(or $(RATE),100)" -e DURATION="$(or $(DURATION),60s)" \
+	  $(K6_IMAGE) run --quiet --no-usage-report - < tests/load/tiles.js
 
 fuzz: ## Fuzzing singkat semua target fuzz (30 detik per target)
 	@cd services/geo-processor && for t in ./internal/domain/region:FuzzParseCode ./internal/domain/region:FuzzParseLatLngPath ./internal/adapters/cahyadsn:FuzzParseDump ./internal/domain/quake:FuzzClusteringOrderIndependent ./internal/domain/quake:FuzzClusteringInvariantsUnderCrowding ./internal/domain/quake:FuzzApplyOrderIndependent ./internal/domain/quake:FuzzLevelMonotone ./internal/domain/quake:FuzzLevelMonotoneAnySlope ./internal/domain/quake:FuzzParseFelt ./internal/domain/region:FuzzDistanceKm ./internal/domain/gazetteer:FuzzNormalize ./internal/domain/quake:FuzzRuleMatchSymmetric ./internal/app/quakes:FuzzServiceOrderIndependent ./internal/domain/weather:FuzzDeriveOrderIndependent ./internal/app/warnings:FuzzServiceOrderIndependent ./internal/domain/series:FuzzWeatherValidate ./internal/domain/flood:FuzzDayMaxSumMatchesCalibration ./internal/domain/flood:FuzzLevelMonotone ./internal/domain/fire:FuzzLevelMonotone ./internal/app/fires:FuzzServiceOrderIndependent ./internal/domain/sourcestatus:FuzzApplyInvariants; do \

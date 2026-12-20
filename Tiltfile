@@ -4,7 +4,8 @@
 # Port-forward memakai 1xxxx supaya bisa jalan bersamaan dengan Compose lite
 # (`make up`, yang memakai port aslinya): NATS 14222, Valkey 16379, Mailpit
 # 18025, Garage 13900, PostgreSQL 15432, ingest 18081, geo-processor 18082,
-# core-api 18083 (juga lewat Traefik di http://api.siaga.localhost).
+# core-api 18083 (juga lewat Traefik di http://api.siaga.localhost), Martin
+# 18084 (juga lewat Traefik di http://tiles.siaga.localhost).
 load("ext://helm_resource", "helm_repo", "helm_resource")
 
 allow_k8s_contexts("k3d-siaga")
@@ -114,9 +115,22 @@ docker_build(
 # Migrasi sebagai Job (sama dengan produksi, hook PreSync Argo CD), lalu import
 # wilayah lewat port-forward karena data batas wilayah diunduh di laptop.
 k8s_resource("geo-processor-migrate", resource_deps=["siaga-db", "dev-secrets"], labels=["pipa-data"])
+# Stream RAW dan STATUS dimiliki ingest, sedangkan ingest di cluster tidak
+# otomatis jalan (lihat di bawah). Tanpa keduanya consumer geo-processor tidak
+# bisa dibuat dan pod-nya tidak pernah Ready (temuan 2b-1). Resource ini
+# menjalankan `ingest -streams` lewat port-forward NATS: stream dibuat dengan
+# definisi yang sama dengan ingest (libs/go/contracts/streams), lalu keluar
+# tanpa menyentuh sumber data. Aman diulang (create-or-update).
+local_resource(
+    "nats-streams",
+    cmd="cd services/ingest && NATS_URL=nats://127.0.0.1:14222 go run ./cmd/ingest -streams",
+    deps=["libs/go/contracts/streams"],
+    resource_deps=["nats"],
+    labels=["platform"],
+)
 k8s_resource(
     "geo-processor",
-    resource_deps=["geo-processor-migrate", "nats", "otel-collector"],
+    resource_deps=["geo-processor-migrate", "nats-streams", "otel-collector"],
     port_forwards=["18082:8082"],
     labels=["pipa-data"],
 )
@@ -126,6 +140,15 @@ k8s_resource(
     resource_deps=["geo-processor-migrate", "otel-collector"],
     port_forwards=["18083:8083"],
     links=[link("http://api.siaga.localhost/v1/sources", "lewat Traefik")],
+    labels=["api"],
+)
+# Martin (vector tile, ADR 0033/0034): image resmi, tidak dibangun. Fungsi
+# tile dibuat Job migrasi, jadi Martin menunggu migrasi selesai.
+k8s_resource(
+    "martin",
+    resource_deps=["geo-processor-migrate"],
+    port_forwards=["18084:3000"],
+    links=[link("http://tiles.siaga.localhost/catalog", "lewat Traefik")],
     labels=["api"],
 )
 # ingest tidak otomatis jalan: bila `make ingest` (Compose) juga hidup, kuota

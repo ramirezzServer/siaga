@@ -1,0 +1,108 @@
+# Martin tidak menyimpan keadaan (cache tile hanya di memori, 30 detik), jadi
+# RollingUpdate tanpa pod yang hilang seperti core-api.
+#
+# Image resmi berbasis scratch (tanpa shell), jalan sebagai UID 65532. Tag
+# sama dengan deploy/compose/compose.lite.yaml (dipakai juga job CI database);
+# naikkan keduanya bersamaan. CPU x86_64 tanpa AVX2 butuh tag -legacycpu.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: martin
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: martin
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: martin
+    spec:
+      terminationGracePeriodSeconds: 30
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: martin
+          image: ghcr.io/maplibre/martin:2.1.0
+          # CA CloudNativePG lewat argumen supaya martin.yaml tetap sama
+          # dengan Compose; sslmode=verify-full di URL memeriksa nama host
+          # siaga-db-rw terhadap sertifikat server (ADR 0032, 0034).
+          args:
+            - --config
+            - /config/martin.yaml
+            - --ca-root-file
+            - /etc/siaga-db-ca/ca.crt
+          ports:
+            - name: http
+              containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: siaga-martin-env
+          env:
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: siaga-db-tiles, key: username } }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: siaga-db-tiles, key: password } }
+            # Password acak hex, jadi aman tanpa URL-encode. application_name
+            # dipakai cek TLS (pg_stat_ssl) dan untuk membaca pg_stat_activity.
+            - name: TILES_DATABASE_URL
+              value: postgres://$(DB_USER):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(DB_NAME)?sslmode=verify-full&application_name=martin
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            # Cache tile 64 MB (martin.yaml) ditambah pool koneksi dan worker.
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          # Martin membaca katalog fungsi dari PostgreSQL saat start; Job
+          # migrasi harus sudah selesai (Tilt: resource_deps; Argo CD: PreSync).
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          lifecycle:
+            # Traefik berhenti mengirim permintaan dulu, baru proses ditutup.
+            preStop:
+              sleep: { seconds: 5 }
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            - name: db-ca
+              mountPath: /etc/siaga-db-ca
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: siaga-martin-config
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+        # Secret dibuat CloudNativePG; hanya sertifikat publiknya yang dipasang.
+        - name: db-ca
+          secret:
+            secretName: siaga-db-ca
+            items:
+              - { key: ca.crt, path: ca.crt }

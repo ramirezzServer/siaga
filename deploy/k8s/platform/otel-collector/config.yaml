@@ -2,7 +2,7 @@
 #
 # Layanan mengirim OTLP/HTTP ke otel-collector:4318 tanpa token; hanya
 # Collector yang memegang kredensial Grafana Cloud (Secret siaga-otel-collector).
-# Metrik server NATS, Garage, dan Collector sendiri di-scrape tiap 60 detik
+# Metrik server NATS, Garage, Martin, dan Collector sendiri di-scrape tiap 60 detik
 # (sama dengan OTEL_METRIC_EXPORT_INTERVAL layanan) lalu ikut dikirim.
 #
 # Environment:
@@ -45,6 +45,22 @@ receivers:
             credentials: ${env:GARAGE_METRICS_TOKEN}
           static_configs:
             - targets: [garage:3903]
+        # Martin (vector tile, ADR 0034): latensi dan jumlah permintaan per
+        # pola rute serta hit/miss cache tile per zoom. Permintaan probe
+        # (/health) dan scrape ini sendiri (/_/metrics) dibuang supaya p95
+        # hanya berisi permintaan peta dan seri aktif free tier tetap kecil.
+        # Martin tanpa metrik proses; memori diukur dengan make k3d-usage.
+        - job_name: martin
+          metrics_path: /_/metrics
+          static_configs:
+            - targets: [martin:3000]
+          metric_relabel_configs:
+            - source_labels: [__name__]
+              regex: martin_(http_requests_total|http_requests_duration_seconds_.*|tile_cache_requests_total)
+              action: keep
+            - source_labels: [endpoint]
+              regex: /health|/_/metrics
+              action: drop
         # Metrik internal Collector (diterima, ditolak, gagal kirim, antrean).
         - job_name: otel-collector
           static_configs:

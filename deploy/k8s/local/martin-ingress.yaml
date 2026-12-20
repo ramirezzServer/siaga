@@ -1,0 +1,52 @@
+# Hanya lokal: http://tiles.siaga.localhost lewat Traefik k3d (port 80).
+# Yang dibuka hanya katalog, TileJSON, dan tile kelima sumber (/<sumber> dan
+# /<sumber>/<z>/<x>/<y>); /health dan /_/metrics tidak keluar. Traefik
+# menerjemahkan Prefix menjadi PathPrefix (awalan string), jadi sumber gabungan
+# Martin (/wilayah,kejadian/...) ikut terjangkau; isinya data publik yang sama.
+# Ingress produksi dibuat di 2h.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: martin
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: tiles.siaga.localhost
+      http:
+        paths:
+          - path: /catalog
+            pathType: Exact
+            backend:
+              service:
+                name: martin
+                port: { name: http }
+          - path: /wilayah
+            pathType: Prefix
+            backend:
+              service:
+                name: martin
+                port: { name: http }
+          - path: /kejadian
+            pathType: Prefix
+            backend:
+              service:
+                name: martin
+                port: { name: http }
+          - path: /terdampak
+            pathType: Prefix
+            backend:
+              service:
+                name: martin
+                port: { name: http }
+          - path: /sungai
+            pathType: Prefix
+            backend:
+              service:
+                name: martin
+                port: { name: http }
+          - path: /titik_api
+            pathType: Prefix
+            backend:
+              service:
+                name: martin
+                port: { name: http }

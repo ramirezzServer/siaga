@@ -1,0 +1,33 @@
+# Martin: vector tile peta publik dari fungsi PostGIS (ADR 0033, 0034).
+# Fungsinya dibuat Job migrasi geo-processor (00010); Martin hanya memanggilnya
+# dengan role siaga_tiles (password dari Secret siaga-db-tiles, dibuat
+# dev-secrets.sh di lokal dan SOPS di produksi).
+#
+# martin.yaml di folder ini juga dipakai Compose dan job CI database, jadi
+# konfigurasi sumber tile hanya ada di satu tempat; ConfigMap hasil generator
+# (hash di nama) memicu rollout saat file itu berubah.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: siaga
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: siaga
+      app.kubernetes.io/component: tiles
+    # Selector ditulis eksplisit di tiap manifest (lihat apps/ingest).
+    includeSelectors: false
+    includeTemplates: true
+resources:
+  - deployment.yaml
+  - service.yaml
+  - networkpolicy.yaml
+configMapGenerator:
+  - name: siaga-martin-config
+    files:
+      - martin.yaml
+  - name: siaga-martin-env
+    literals:
+      - DB_HOST=siaga-db-rw
+      - DB_PORT=5432
+      - DB_NAME=siaga
+      - RUST_LOG=info
+      - RUST_LOG_FORMAT=json

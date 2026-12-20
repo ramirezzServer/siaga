@@ -1,0 +1,30 @@
+# Martin menerima permintaan dari Traefik (kube-system) dan pod di namespace
+# siaga (OTel Collector men-scrape /_/metrics), dan hanya keluar ke
+# PostgreSQL; tidak ada akses internet maupun NATS. DNS lewat allow-dns.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: martin
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: martin
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+        - podSelector: {}
+      ports:
+        - { port: 3000, protocol: TCP }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: siaga-db
+      ports:
+        - { port: 5432, protocol: TCP }

@@ -245,7 +245,7 @@ jobs:
         run: |
           image=$(grep -oE 'ghcr.io/maplibre/martin:[0-9.]+' deploy/compose/compose.lite.yaml)
           docker run -d --name martin --network host \
-            -v "$PWD/deploy/martin/martin.yaml:/config/martin.yaml:ro" \
+            -v "$PWD/deploy/k8s/apps/martin/martin.yaml:/config/martin.yaml:ro" \
             -e TILES_DATABASE_URL="postgres://siaga_tiles:ci-password@localhost:5432/siaga?sslmode=disable" \
             "$image" --config /config/martin.yaml
           for _ in $(seq 30); do curl -fsS http://127.0.0.1:3000/health >/dev/null 2>&1 && break; sleep 2; done

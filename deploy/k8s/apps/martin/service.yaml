@@ -1,0 +1,13 @@
+# Tile di dalam cluster; keluar lewat Traefik (Ingress di overlay). Port yang
+# sama dipakai OTel Collector untuk scrape /_/metrics.
+apiVersion: v1
+kind: Service
+metadata:
+  name: martin
+spec:
+  selector:
+    app.kubernetes.io/name: martin
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
