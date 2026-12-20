@@ -53,8 +53,12 @@ k8s_kind("ImageCatalog", api_version="postgresql.cnpg.io/v1", image_json_path="{
 k8s_kind("Cluster", api_version="postgresql.cnpg.io/v1")
 
 k8s_yaml(kustomize("deploy/k8s/local", flags=["--load-restrictor=LoadRestrictionsNone"]))
+# siaga-db sengaja tidak bergantung pada siaga-db-image: ImageCatalog tidak
+# punya pod, jadi Tilt tidak pernah menganggapnya siap (pod_readiness="ignore"
+# pun tidak cukup di Tilt 0.37) dan semua yang bergantung pada siaga-db akan
+# tertahan. CNPG mengulang rekonsiliasi Cluster sampai ImageCatalog ada.
 k8s_resource("siaga-postgres", new_name="siaga-db-image", resource_deps=["cnpg-operator"], labels=["data"])
-k8s_resource("siaga-db", resource_deps=["cnpg-operator", "dev-secrets", "siaga-db-image"], labels=["data"])
+k8s_resource("siaga-db", resource_deps=["cnpg-operator", "dev-secrets"], labels=["data"])
 k8s_resource("valkey", port_forwards=["16379:6379"], labels=["data"])
 k8s_resource("mailpit", port_forwards=["18025:8025"], labels=["tools"])
 
