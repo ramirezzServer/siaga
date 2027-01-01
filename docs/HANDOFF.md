@@ -36,6 +36,14 @@ bash "/mnt/c/KULIAH/PROJECT CODE/siaga-titipan/cek-2c-2.sh"             # jalan 
 
 Impor ulang dashboard (Overwrite) setelahnya. Paket GHCR `siaga-realtime-gateway` perlu publik sebelum 2h.
 
+### Verifikasi 2c-2 di cluster (1 Jan 2027, `2848129`, `cek-2c-2.sh`)
+
+CI hijau. Jalan masuk, asal halaman, rollout (koneksi lama ditutup, posisi berlaku di pod baru), dan NetworkPolicy lulus semua. k6 5.000 koneksi: 0 galat, 0 reset, 30 kejadian sampai ke semua klien, 1.000 klien menyambung ulang tanpa kehilangan, siap p95 85 ms. Memori saat 5.000 koneksi: gateway 336 MiB, Traefik 836 MiB, semua pod 1.773 MiB, node k3d 2.770 MiB.
+
+Satu ambang gagal, siaran p95 1,24 dtk, karena salah ukur: nats CLI 0.5 mengisi `{{.UnixNano}}` sebelum jeda `--sleep`, jadi kejadian uji sudah berumur 1 detik saat terbit (CLI 0.3.1 yang dipakai di workspace asisten tidak). `scripts/realtime-load.sh` kini menjalankan satu proses per kejadian; latensinya diukur ulang dengan `make realtime-load`.
+
+Push image dari Tilt gagal dengan `error getting credentials` bila Docker Desktop menulis ulang `credsStore` di `~/.docker/config.json`; buang baris itu lalu picu ulang resource-nya.
+
 ### Verifikasi 2c-1 (1 Jan 2027, `9ed4fac`)
 
 CI hijau semua, termasuk build image. `make realtime` terhadap data asli: `/v1/events` mengirim `ready` lalu heartbeat tiap 25 detik, `/status` siap dengan 103 kejadian dalam riwayat 72 jam (posisi 3497). Perbaikan BMKG (ADR 0036) dan deadlock (ADR 0035) ikut di-push; log ingest dan geo-processor sesudahnya belum diperiksa.
