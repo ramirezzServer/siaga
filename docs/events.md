@@ -41,6 +41,8 @@ Pemilik adalah satu-satunya layanan yang membuat dan memperbarui konfigurasi str
 | `geo-processor-hazard-fire`            | `RAW`    | `raw.fire.firms`         | geo-processor | eksplisit, `AckWait` 30 dtk |
 | `geo-processor-source-status`          | `STATUS` | `status.connector.>`     | geo-processor | eksplisit, `AckWait` 30 dtk |
 
+realtime-gateway tidak memakai durable consumer: setiap instance membaca stream `HAZARD` dengan ordered consumer sementara tanpa ack, memuat 72 jam terakhir saat start lalu mengikuti event baru (ADR 0037). Protokolnya ke klien ada di [realtime.md](realtime.md).
+
 Consumer deret waktu satu per subjek karena tiap subjek membawa jenis pesan yang berbeda; semuanya menulis ke hypertable schema `ts` (ADR 0012, 0013). Penilaian banjir dan titik api memakai consumer sendiri di subjek yang sama, jadi kegagalan penyimpanan deret dan penilaian bahaya tidak saling menahan (ADR 0021, 0023). Consumer baru membaca stream `RAW` dari awal (retensi 7 hari), jadi prakiraan BMKG yang terbit sejak fase 1c ikut tersimpan.
 
 Batas percobaan diatur aplikasi, bukan server (`MaxDeliver = -1`): galat sementara dicoba ulang dengan jeda 1, 5, 15, 30 detik; pesan yang rusak, melanggar invarian, atau gagal 5 kali disalin ke `dlq.<layanan>` lalu dihentikan (`Term`). Lihat ADR 0007.

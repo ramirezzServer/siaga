@@ -2,7 +2,7 @@
 
 Platform ketahanan wilayah Jawa Barat: peringatan dini bencana (gempa, cuaca ekstrem, banjir, titik api) dan pemantauan serta prediksi kualitas udara (NAPAS) dalam satu peta real-time. Proyek portofolio independen, bukan layanan resmi BMKG, BNPB, atau BPBD. Selaras dengan SDGs 3, 11, dan 13.
 
-> Status: **Fase 2 (peta publik), irisan 2b**. Belum ada aplikasi web; core-api sudah menyajikan API baca publik (feed kejadian, detail, kelurahan/desa terdampak, wilayah; ADR 0029) dan status setiap sumber data yang tahan restart (ADR 0030), dan Martin menyajikan lapisan peta sebagai vector tile dengan parameter waktu untuk time slider (ADR 0033). Yang sudah jalan: ingest menarik data gempa BMKG dan USGS, peringatan dini cuaca BMKG (CAP), prakiraan cuaca BMKG per kelurahan/desa Jawa Barat, prakiraan cuaca dan kualitas udara (CAMS) per simpul grid 0,25°, debit 38 titik pantau sungai (GloFAS), dan hujan per jam 7 sub-DAS Citarum Hulu (ECMWF IFS) dari Open-Meteo, nilai sensor stasiun kualitas udara OpenAQ, dan titik panas satelit NASA FIRMS, lalu menerbitkannya ke NATS JetStream. geo-processor menggabungkan laporan gempa kedua sumber menjadi satu kejadian (deduplikasi terkalibrasi terhadap set berlabel ISC Bulletin, ADR 0025; radius dirasakan terkalibrasi dengan gempa dirasakan BMKG, ADR 0026), menyusun rantai pesan CAP menjadi satu kejadian cuaca, memperkirakan kelurahan/desa terdampak, menilai debit dan indeks hujan terhadap ambang persentil historis menjadi kejadian banjir (ADR 0020–0021), mengelompokkan titik panas di luar sumber panas tetap (industri, suar gas) menjadi kejadian titik api (ADR 0023), menerbitkan `hazard.quake.*`, `hazard.weather.*`, `hazard.flood.*`, serta `hazard.fire.*`, dan menyimpan semua prakiraan, nilai sensor, dan titik panas ke hypertable TimescaleDB schema `ts`.
+> Status: **Fase 2 (peta publik), irisan 2c**. Belum ada aplikasi web; core-api sudah menyajikan API baca publik (feed kejadian, detail, kelurahan/desa terdampak, wilayah; ADR 0029) dan status setiap sumber data yang tahan restart (ADR 0030), dan Martin menyajikan lapisan peta sebagai vector tile dengan parameter waktu untuk time slider (ADR 0033), dan realtime-gateway menyiarkan perubahan kejadian lewat WebSocket dan SSE menurut sel H3 yang dilihat (ADR 0037). Yang sudah jalan: ingest menarik data gempa BMKG dan USGS, peringatan dini cuaca BMKG (CAP), prakiraan cuaca BMKG per kelurahan/desa Jawa Barat, prakiraan cuaca dan kualitas udara (CAMS) per simpul grid 0,25°, debit 38 titik pantau sungai (GloFAS), dan hujan per jam 7 sub-DAS Citarum Hulu (ECMWF IFS) dari Open-Meteo, nilai sensor stasiun kualitas udara OpenAQ, dan titik panas satelit NASA FIRMS, lalu menerbitkannya ke NATS JetStream. geo-processor menggabungkan laporan gempa kedua sumber menjadi satu kejadian (deduplikasi terkalibrasi terhadap set berlabel ISC Bulletin, ADR 0025; radius dirasakan terkalibrasi dengan gempa dirasakan BMKG, ADR 0026), menyusun rantai pesan CAP menjadi satu kejadian cuaca, memperkirakan kelurahan/desa terdampak, menilai debit dan indeks hujan terhadap ambang persentil historis menjadi kejadian banjir (ADR 0020–0021), mengelompokkan titik panas di luar sumber panas tetap (industri, suar gas) menjadi kejadian titik api (ADR 0023), menerbitkan `hazard.quake.*`, `hazard.weather.*`, `hazard.flood.*`, serta `hazard.fire.*`, dan menyimpan semua prakiraan, nilai sensor, dan titik panas ke hypertable TimescaleDB schema `ts`.
 
 ## Dokumen
 
@@ -27,6 +27,7 @@ make ingest           # tarik BMKG, USGS, Open-Meteo, OpenAQ, FIRMS ke NATS, ars
 make geo              # gempa + cuaca + banjir → hazard.*, deret waktu → ts.* (status: :8082/status)
 make core             # core-api baca-saja: http://127.0.0.1:8083/v1/hazards dan /v1/sources (kontrak: contracts/openapi/core-api.yaml)
 make tiles            # Martin, vector tile wilayah/kejadian/terdampak/sungai/titik_api: http://127.0.0.1:8084/catalog (cek: make tiles-smoke)
+make realtime         # siaran perubahan kejadian: ws://127.0.0.1:8085/v1/ws, SSE http://127.0.0.1:8085/v1/events (protokol: docs/realtime.md)
 make check            # lint + test
 make calibrate-dedup  # ukur ambang deduplikasi dengan katalog historis BMKG + USGS
 make dedup-labels     # set berlabel T4 dari ISC Bulletin 2021–Okt 2024 (DJA vs NEIC per kejadian ISC) + arsip real-time → presisi/recall ambang deduplikasi (±200 request sekali, lalu dari .cache/isc, ADR 0024; ambang terpilih ADR 0025)
@@ -42,7 +43,7 @@ make replay FROM=2026-09-24 TO=2026-09-25   # putar ulang arsip ke NATS, urut wa
 make replay FROM=2026-11-20 CONNECTORS=bmkg-cap ARGS="-compare raw.weather.bmkg"   # bandingkan replay dengan stream RAW tanpa menerbitkan (ADR 0027)
 make backfill-openaq FROM=2026-09-26 TO=2026-09-27   # isi ulang jam OpenAQ yang terlewat (maks ±7 hari)
 make obs-up           # Grafana + Prometheus + Tempo + Loki lokal, dashboard di http://127.0.0.1:3300
-make images-smoke     # build image ingest, geo-processor, core-api dan uji asap (sama dengan CI)
+make images-smoke     # build image ingest, geo-processor, realtime-gateway, core-api dan uji asap (sama dengan CI)
 make core-load        # uji beban core-api dengan k6: p95 < 200 ms per endpoint (TARGET=lokal untuk make core)
 make tiles-load       # uji beban Martin dengan k6: p95 < 200 ms per sumber tile (TARGET=lokal untuk make tiles)
 make k8s-check        # render manifest Kubernetes lokal + prod, validasi skema, config Collector, dan enkripsi secret
@@ -62,7 +63,7 @@ Profil full (Kubernetes lokal, sama dengan produksi): `make k3d-up && make tilt`
 contracts/          Kontrak: proto (event NATS) dan OpenAPI (API publik)
 libs/go/            Library Go bersama (platform, contracts hasil generate)
 packages/           Paket TypeScript (contracts, api-client)
-services/           Layanan: ingest (pengambil data sumber), geo-processor (wilayah, kejadian bahaya, deret waktu), core-api (REST publik, NestJS)
+services/           Layanan: ingest (pengambil data sumber), geo-processor (wilayah, kejadian bahaya, deret waktu), core-api (REST publik, NestJS), realtime-gateway (WebSocket + SSE)
 infra/db/bootstrap  SQL awal database: ekstensi, role, schema
 deploy/             Image, Compose, k3d, manifest Kubernetes, dashboard Grafana
 scripts/            Skrip pendukung
