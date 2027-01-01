@@ -71,6 +71,7 @@ interface Palet {
   taman: string;
   air: string;
   jalan: JauhDekat;
+  utama: JauhDekat;
   tol: JauhDekat;
   tepiJalan: JauhDekat;
   gedung: readonly [string, string, string, string];
@@ -85,16 +86,18 @@ function palet(tema: Tema, citra: Citra): Palet {
   const siang = tema === "siang";
   if (citra === "satelit")
     return {
-      dasar: siang ? "#7f8f83" : "#141f2e",
-      hutan: siang ? "#3f6b48" : "#14301f",
-      taman: siang ? "#6d9a68" : "#1d4430",
-      air: siang ? "#2c5f86" : "#0d2c55",
-      jalan: siang ? ["#ffffff", "#5d6980"] : ["#a9bfe8", "#1b2947"],
-      tol: siang ? ["#dbe8ff", "#8796b3"] : ["#d5e3ff", "#34497c"],
-      tepiJalan: siang ? ["#33456b", "#dfe6f2"] : ["#0a1530", "#6f8ac4"],
+      dasar: siang ? "#7f8f83" : "#0a1733",
+      hutan: siang ? "#3f6b48" : "#12352f",
+      taman: siang ? "#6d9a68" : "#1a4a3f",
+      air: siang ? "#2c5f86" : "#0f3d74",
+      jalan: siang ? ["#ffffff", "#5d6980"] : ["#a9bfe8", "#6d8bcb"],
+      utama: siang ? ["#ffffff", "#5d6980"] : ["#a9bfe8", "#9db6ea"],
+      tol: siang ? ["#dbe8ff", "#8796b3"] : ["#d5e3ff", "#bfd2fa"],
+      tepiJalan: siang ? ["#33456b", "#dfe6f2"] : ["#060f24", "#060f24"],
+      // Malam: atap abu-abu gelap dan jalan terang, seperti kota berlampu jalan.
       gedung: siang
         ? ["#dfe3ea", "#eef1f6", "#cfd9ea", "#a9bbd8"]
-        : ["#3a4d78", "#465c8e", "#5f7ab6", "#8fa9e0"],
+        : ["#525d75", "#727e97", "#98a4bd", "#c3cde0"],
       teks: "#ffffff",
       halo: "#0b1a3a",
       teksAir: "#d9ecff",
@@ -106,6 +109,7 @@ function palet(tema: Tema, citra: Citra): Palet {
     taman: siang ? l.darat[2] : l.darat[1],
     air: siang ? l.laut[4] : l.laut[1],
     jalan: siang ? ["#ffffff", "#ffffff"] : [l.darat[5], l.laut[2]],
+    utama: siang ? ["#ffffff", "#ffffff"] : [l.darat[5], l.laut[2]],
     tol: siang ? ["#ffffff", "#ffffff"] : [l.darat[7], l.laut[4]],
     tepiJalan: siang ? [l.darat[5], l.darat[5]] : [l.laut[1], l.darat[5]],
     gedung: [l.darat[2], l.darat[3], l.darat[4], l.darat[6]],
@@ -167,7 +171,7 @@ function lapisanJalan(p: Palet, satelit: boolean): LayerSpecification[] {
     minzoom: min,
     filter: saring(kelas),
     paint: {
-      "line-color": dekati(id === "tol" ? p.tol : p.jalan),
+      "line-color": dekati(id === "tol" ? p.tol : id === "utama" ? p.utama : p.jalan),
       "line-width": zum(10, a, 14, b, 18, c),
       // Di atas citra, gang rapat di zoom kecil akan menutupi kotanya.
       "line-opacity": id === "gang" ? lurus(12.5, 0.25, 14.5, 0.9) : id === "setapak" ? 0.6 : 0.94,
@@ -411,9 +415,10 @@ export function gayaKota(k: KeadaanKota): StyleSpecification {
             type: "raster",
             source: "citra",
             paint: {
-              "raster-opacity": lurus(13.5, 1, 16.5, 0.45),
-              "raster-saturation": siang ? 0.06 : -0.25,
-              "raster-brightness-max": siang ? 0.92 : 0.42,
+              // Malam: citra tembus ke dasar biru tua supaya tanahnya tidak cokelat keruh.
+              "raster-opacity": siang ? lurus(13.5, 1, 16.5, 0.45) : lurus(11, 0.8, 16.5, 0.35),
+              "raster-saturation": siang ? 0.06 : -0.55,
+              "raster-brightness-max": siang ? 0.92 : 0.5,
               "raster-fade-duration": 250,
             },
           } satisfies LayerSpecification,
@@ -452,7 +457,7 @@ export function gayaKota(k: KeadaanKota): StyleSpecification {
       "source-layer": "waterway",
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": satelit ? (siang ? "#7fb2e8" : "#4d7fc4") : lapisan[k.tema].sungai,
+        "line-color": satelit ? (siang ? "#7fb2e8" : "#3f82d6") : lapisan[k.tema].sungai,
         "line-width": [
           "interpolate",
           ["exponential", 1.5],
@@ -553,7 +558,7 @@ export function gayaKota(k: KeadaanKota): StyleSpecification {
   return {
     version: 8,
     glyphs: `${OSM}/fonts/{fontstack}/{range}.pbf`,
-    light: { anchor: "map", position: [1.3, 315, 38], intensity: siang ? 0.38 : 0.28 },
+    light: { anchor: "map", position: [1.3, 315, 38], intensity: siang ? 0.38 : 0.4 },
     sky: {
       "sky-color": siang ? "#76a5ec" : "#081b45",
       "horizon-color": siang ? "#dde8fb" : "#14377a",
