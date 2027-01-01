@@ -1,9 +1,11 @@
-import { create, fromBinary, toBinary, toJson } from "@bufbuild/protobuf";
+import { create, fromBinary, fromJson, toBinary, toJson } from "@bufbuild/protobuf";
 import { durationFromMs, timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it } from "vitest";
 
 import {
   AlertLevel,
+  Change,
+  ClientMessageSchema,
   CapMsgType,
   CapSeverity,
   AirQualityObservationSchema,
@@ -20,7 +22,9 @@ import {
   QuakeFeed,
   QuakeReportSchema,
   RegionForecastSchema,
+  ResetReason,
   RiverDischargeForecastSchema,
+  ServerMessageSchema,
   Source,
   subjects,
   TsunamiPotential,
@@ -334,5 +338,43 @@ describe("kontrak status konektor", () => {
     expect(subjects.status("bmkg-autogempa")).toBe("status.connector.bmkg-autogempa");
     expect(subjects.status("usgs-2.5-day")).toBe("status.connector.usgs-2_5-day");
     expect(() => subjects.status("bmkg..autogempa")).toThrow();
+  });
+});
+
+describe("protokol realtime", () => {
+  it("membaca contoh pesan gateway di docs/realtime.md", () => {
+    const hazard = fromJson(ServerMessageSchema, {
+      eventId: "mk1x2y3z-119",
+      hazard: {
+        change: "CHANGE_CREATED",
+        hazardId: "h",
+        kind: "HAZARD_KIND_EARTHQUAKE",
+        revision: 1,
+        level: "ALERT_LEVEL_SIAGA",
+        location: { latitude: -7.2, longitude: 107.5 },
+        occurredAt: "2027-01-01T15:00:00Z",
+      },
+    });
+    expect(hazard.eventId).toBe("mk1x2y3z-119");
+    expect(hazard.payload).toMatchObject({
+      case: "hazard",
+      value: { change: Change.CREATED, kind: HazardKind.EARTHQUAKE, level: AlertLevel.SIAGA },
+    });
+    expect(
+      fromJson(ServerMessageSchema, { reset: { reason: "RESET_REASON_TOO_OLD" } }).payload,
+    ).toMatchObject({ case: "reset", value: { reason: ResetReason.TOO_OLD } });
+    expect(fromJson(ServerMessageSchema, { error: { message: "x" } }).payload.case).toBe("error");
+  });
+
+  it("menulis langganan dalam bentuk yang dibaca gateway", () => {
+    const message = create(ClientMessageSchema, {
+      payload: {
+        case: "subscribe",
+        value: { cells: ["868c1479fffffff"], lastEventId: "mk1x2y3z-118" },
+      },
+    });
+    expect(toJson(ClientMessageSchema, message)).toEqual({
+      subscribe: { cells: ["868c1479fffffff"], lastEventId: "mk1x2y3z-118" },
+    });
   });
 });

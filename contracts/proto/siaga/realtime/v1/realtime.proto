@@ -1,0 +1,106 @@
+syntax = "proto3";
+
+// Protokol realtime-gateway ke klien (ADR 0037). Dikirim sebagai JSON Protobuf
+// lewat WebSocket (satu pesan per frame teks) atau SSE (satu pesan per data:).
+package siaga.realtime.v1;
+
+import "google/protobuf/timestamp.proto";
+import "siaga/common/v1/geo.proto";
+import "siaga/hazard/v1/events.proto";
+import "siaga/hazard/v1/hazard.proto";
+
+// Pesan klien ke gateway, hanya lewat WebSocket.
+message ClientMessage {
+  oneof payload {
+    Subscribe subscribe = 1;
+  }
+}
+
+// Memilih area yang dipantau. Menggantikan langganan sebelumnya di koneksi
+// yang sama. Gateway menjawab dengan Ready, didahului event yang terlewat bila
+// last_event_id diisi.
+message Subscribe {
+  // Indeks sel H3 heksadesimal, resolusi 2 sampai 6, paling banyak 512. Kosong
+  // berarti seluruh wilayah pantauan.
+  repeated string cells = 1;
+  // event_id terakhir yang diterima klien; kosong untuk langganan baru.
+  string last_event_id = 2;
+}
+
+// Pesan gateway ke klien.
+message ServerMessage {
+  // Posisi terakhir di aliran event. Klien menyimpan yang terbaru, dari jenis
+  // pesan apa pun, lalu mengirimkannya lagi saat menyambung ulang. Isinya
+  // tidak untuk diurai.
+  string event_id = 1;
+  oneof payload {
+    Ready ready = 2;
+    HazardChange hazard = 3;
+    Heartbeat heartbeat = 4;
+    Reset reset = 5;
+    Rejection error = 6;
+  }
+}
+
+// Langganan aktif. Semua perubahan sesudah event_id akan dikirim.
+message Ready {
+  // Jumlah event terlewat yang baru saja dikirim ulang.
+  uint32 replayed = 1;
+}
+
+// Tanda koneksi masih hidup, tiap ±25 detik.
+message Heartbeat {}
+
+// Event yang terlewat tidak bisa dikirim ulang (terlalu lama, terlalu banyak,
+// atau alirannya dibuat ulang). Klien memuat ulang keadaan lewat REST.
+message Reset {
+  ResetReason reason = 1;
+}
+
+enum ResetReason {
+  RESET_REASON_UNSPECIFIED = 0;
+  // event_id lebih tua dari yang disimpan gateway.
+  RESET_REASON_TOO_OLD = 1;
+  // Event terlewat lebih banyak dari batas kirim ulang.
+  RESET_REASON_TOO_MANY = 2;
+  // event_id tidak dikenal, atau aliran event dibuat ulang.
+  RESET_REASON_UNKNOWN_EVENT = 3;
+}
+
+// Pesan klien ditolak. Koneksi tetap terbuka dan langganan lama tetap berlaku.
+message Rejection {
+  string message = 1;
+}
+
+// Perubahan status kejadian.
+enum Change {
+  CHANGE_UNSPECIFIED = 0;
+  CHANGE_CREATED = 1;
+  CHANGE_UPDATED = 2;
+  CHANGE_EXPIRED = 3;
+}
+
+// Ringkasan perubahan satu kejadian bahaya. Detail lengkap diambil lewat
+// core-api GET /v1/hazards/{id}.
+message HazardChange {
+  Change change = 1;
+  string hazard_id = 2;
+  siaga.hazard.v1.HazardKind kind = 3;
+  // Sama dengan Hazard.revision; klien mengabaikan revisi yang lebih lama.
+  uint32 revision = 4;
+
+  // Diisi untuk CREATED dan UPDATED.
+  siaga.hazard.v1.AlertLevel level = 5;
+  siaga.common.v1.Point location = 6;
+  string title = 7;
+  google.protobuf.Timestamp occurred_at = 8;
+  google.protobuf.Timestamp expires_at = 9;
+  // Hanya UPDATED: tingkat sebelum perubahan.
+  siaga.hazard.v1.AlertLevel previous_level = 10;
+
+  // Diisi untuk EXPIRED.
+  google.protobuf.Timestamp expired_at = 11;
+  siaga.hazard.v1.ExpiryReason reason = 12;
+  // Kejadian pengganti bila reason = EXPIRY_REASON_MERGED.
+  string merged_into_hazard_id = 13;
+}
