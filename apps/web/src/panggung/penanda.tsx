@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 
 import type { Kejadian } from "@/lib/kejadian";
 
-import { useJangkar } from "./panggung";
+import { useJangkar, usePanggung } from "./panggung";
 
 /** Penanda kejadian: tombol HTML di atas peta, jadi bisa dipilih lewat papan ketik. */
 export function Penanda({
@@ -21,6 +21,7 @@ export function Penanda({
   onPilih?: (k: Kejadian) => void;
   onSorot?: (k: Kejadian | undefined) => void;
 }) {
+  const { kanvas } = usePanggung();
   const pasang = useJangkar({ x: k.x, y: k.y, angkat: 1 });
   return (
     <div ref={pasang} className="jangkar" data-lapis={terpilih ? "atas" : undefined}>
@@ -42,6 +43,8 @@ export function Penanda({
         whileHover={{ scale: terpilih ? 1.32 : 1.14 }}
         whileTap={{ scale: 0.94 }}
         onClick={() => onPilih?.(k)}
+        // Roda tetikus di atas penanda tetap memperbesar peta.
+        onWheel={(e) => kanvas?.dispatchEvent(new WheelEvent("wheel", e.nativeEvent))}
         onPointerEnter={() => onSorot?.(k)}
         onPointerLeave={() => onSorot?.(undefined)}
         onFocus={() => onSorot?.(k)}

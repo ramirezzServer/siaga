@@ -222,19 +222,20 @@ export function PetaKomando() {
     [adegan, guncang],
   );
 
+  const sudahDatang = useRef(false);
   const keTempat = useCallback(
     (k: Kelurahan) => {
+      sudahDatang.current = true;
       setLokasi(k);
       setPilih(undefined);
       guncang(undefined, false);
       setSingkap((s) => (s === "penuh" ? "setengah" : s));
-      adegan?.terbangKe({ x: k.x, y: k.y, jarak: 300, azimut: 0, miring: 0.72 }, 1.9);
+      adegan?.terbangKe({ x: k.x, y: k.y, jarak: 7, azimut: 0, miring: 0.95 }, 2.6);
     },
     [adegan, guncang, setLokasi],
   );
 
   // Lokasi yang dipilih di beranda langsung didatangi.
-  const sudahDatang = useRef(false);
   useEffect(() => {
     if (sudahDatang.current || !adegan || !lokasi) return;
     sudahDatang.current = true;
@@ -264,6 +265,7 @@ export function PetaKomando() {
         }
         const k = terdekat(wilayah.kelurahan, t);
         if (k) {
+          sudahDatang.current = true;
           setLokasi(k);
           setPilih(undefined);
           guncang(undefined, false);
@@ -855,8 +857,8 @@ function KeadaanSumber({ live }: { live: boolean }) {
         </p>
       ))}
       <p>
-        Gempa: BMKG, USGS. Cuaca: BMKG. Sungai: Open-Meteo, GloFAS. Titik api: NASA FIRMS. Relief:
-        Terrain Tiles.
+        Gempa: BMKG, USGS. Cuaca: BMKG. Sungai: Open-Meteo, GloFAS. Titik api: NASA FIRMS. Tinggi
+        sebagian bangunan adalah perkiraan.
       </p>
       <p>Bukan layanan resmi. Darurat: 112.</p>
     </section>

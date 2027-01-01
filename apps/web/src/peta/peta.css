@@ -540,7 +540,7 @@
   z-index: 5;
   left: 408px;
   right: 16px;
-  bottom: 16px;
+  bottom: 28px;
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 22px;

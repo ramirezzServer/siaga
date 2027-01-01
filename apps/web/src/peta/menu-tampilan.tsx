@@ -8,13 +8,13 @@ import { usePanggung, type PilihanMutu } from "@/panggung/panggung";
 const mutu: [PilihanMutu, string, string][] = [
   ["otomatis", "Otomatis", "Menyesuaikan perangkat"],
   ["ringan", "Ringan", "Hemat baterai dan data"],
-  ["standar", "Standar", "Relief sedang"],
-  ["ultra", "Ultra", "Relief penuh, lebih boros baterai"],
+  ["standar", "Standar", "Medan dan bangunan 3D"],
+  ["ultra", "Ultra", "Paling tajam, lebih boros baterai"],
 ];
 
-/** Tema dan tingkat detail. Pilihan pengguna selalu menang atas deteksi otomatis. */
+/** Tema, permukaan, dan tingkat detail. Pilihan pengguna selalu menang atas deteksi otomatis. */
 export function MenuTampilan() {
-  const { tema, setTema, mutu: kini, mutuNyata, setMutu } = usePanggung();
+  const { tema, setTema, citra, setCitra, mutu: kini, mutuNyata, setMutu } = usePanggung();
   const [buka, setBuka] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -77,6 +77,24 @@ export function MenuTampilan() {
                       }}
                     />
                     <span>{t === "siang" ? "Siang" : "Malam"}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Permukaan</legend>
+              <div className="pilihan-dua">
+                {(["satelit", "lukisan"] as const).map((c) => (
+                  <label key={c}>
+                    <input
+                      type="radio"
+                      name="citra"
+                      checked={citra === c}
+                      onChange={() => {
+                        setCitra(c);
+                      }}
+                    />
+                    <span>{c === "satelit" ? "Satelit" : "Lukisan"}</span>
                   </label>
                 ))}
               </div>

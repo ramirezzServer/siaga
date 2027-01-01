@@ -1,3 +1,5 @@
+import { POTONG } from "./geo";
+
 /** Batas gelombang dan radius yang bisa tampil bersamaan. */
 export const MAKS_GELOMBANG = 4;
 export const MAKS_RADIUS = 4;
@@ -65,6 +67,9 @@ uniform vec3 uWarnaRadius[RADIUS];
 uniform vec3 uWarnaHujan;
 uniform float uHujan;
 uniform float uGelap;
+uniform sampler2D tCitraDasar;  // citra satelit zoom 9, 1024 x 1024 px peta
+uniform sampler2D tCitra;       // ubin tajam; alfa 0 selama belum datang
+uniform float uCitra;           // 0 lukisan, 1 satelit
 varying vec2 vP;
 varying float vJarak;
 
@@ -155,6 +160,23 @@ void main() {
 
   vec3 c = mix(darat, air, laut);
 
+  // Citra satelit: diredupkan supaya kuning, jingga, dan merah bahaya tetap paling menonjol.
+  if (uCitra > 0.001) {
+    vec2 uc = vec2(vP.x, vP.y + ${POTONG}.0) / 1024.0;
+    vec4 tajam = texture2D(tCitra, uc);
+    vec3 foto = mix(texture2D(tCitraDasar, uc).rgb, tajam.rgb, tajam.a);
+    float abu = dot(foto, vec3(0.299, 0.587, 0.114));
+    vec3 malam = mix(vec3(abu), foto, 0.6) * vec3(0.34, 0.45, 0.72);
+    foto = mix(mix(vec3(abu), foto, 1.1) * 0.98, malam, uGelap);
+    vec3 bumi = foto * (1.0 + clamp(lereng, -0.6, 0.5) * 0.85);
+    bumi = mix(bumi, uGaris, garis * dekat * 0.1 * step(20.0, h) * step(fwidth(hk), 0.5));
+    bumi = mix(bumi, vec3(1.0), sama * dalam * uSorotKuat * 0.16);
+    bumi = mix(mix(vec3(abu), foto, 0.35) * 0.62, bumi, dalam);
+    // Laut dangkal apa adanya, lalu menggelap ke biru laut dalam.
+    vec3 samudra = mix(foto, uLaut[0] * 0.62, smoothstep(2.0, 40.0, dl) * 0.85);
+    c = mix(c, mix(bumi, samudra, laut), uCitra);
+  }
+
   // Area peringatan cuaca: arsir hujan yang bergerak turun.
   vec4 hj = texture2D(tHujan, uv);
   if (hj.r > 0.01 && uHujan > 0.0) {
@@ -163,12 +185,13 @@ void main() {
     float lajur = floor(q.x / 11.0);
     float fase = fract(q.y / 38.0 - uWaktu * (0.55 + acak(vec2(lajur, 3.0)) * 0.3) + acak(vec2(lajur, 7.0)));
     float garisHujan = smoothstep(1.7, 0.6, abs(mod(q.x, 11.0) - 5.5)) * smoothstep(0.0, 0.08, fase) * smoothstep(0.6, 0.5, fase);
+    garisHujan *= smoothstep(0.03, 0.1, uSkala);
     float isi = smoothstep(0.35, 0.65, hj.r) * uHujan;
-    c = mix(c, uWarnaHujan, isi * (0.2 + garisHujan * 0.62));
+    c = mix(c, mix(uWarnaHujan, vec3(0.86, 0.93, 1.0), uCitra), isi * (0.2 + garisHujan * 0.62));
   }
 
   // Di luar lembar data hanya ada laut dalam; gelombang dan radius tetap digambar di sana.
-  c = mix(uLaut[0], c, tepiLembar(vP));
+  c = mix(uLaut[0] * mix(1.0, 0.62, uCitra), c, tepiLembar(vP));
 
   // Estimasi radius dirasakan
   for (int i = 0; i < RADIUS; i++) {

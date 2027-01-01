@@ -1,6 +1,6 @@
 import type { Adegan, TitikPeta } from "./adegan";
 import type { Titik } from "./geo";
-import { JARAK_MAKS, JARAK_MIN, type Pose } from "./kamera";
+import { JARAK_MAKS, type Pose } from "./kamera";
 
 export interface PendengarKendali {
   arah?: (t: TitikPeta | undefined, layar: Titik) => void;
@@ -32,7 +32,7 @@ export function pasangKendali(
   const dekat = (titik: Titik, kali: number, laju: number) => {
     const p = adegan.pose;
     const g = adegan.bidang(titik.x, titik.y) ?? p;
-    const jarak = Math.min(JARAK_MAKS, Math.max(JARAK_MIN, p.jarak * kali));
+    const jarak = Math.min(JARAK_MAKS, Math.max(adegan.jarakMin, p.jarak * kali));
     const s = 1 - jarak / p.jarak;
     adegan.keposisi({ ...p, jarak, x: p.x + (g.x - p.x) * s, y: p.y + (g.y - p.y) * s }, laju);
   };

@@ -6,10 +6,29 @@ import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
 
+import type { KeadaanKota } from "@/kota/gaya";
+import type { PetaKota } from "@/kota/kota";
+
+import { CitraSatelit } from "./citra";
 import { muatRelief, type Relief, type Wilayah } from "./data";
 import { LEBAR, TINGGI, type Titik } from "./geo";
 import { lamaGuncang, majuGelombang } from "./gerak";
-import { antara, FOV, halus, jepitPose, poseAwal, samaPose, susul, type Pose } from "./kamera";
+import {
+  antara,
+  bobotKota,
+  FOV,
+  halus,
+  JARAK_MIN,
+  JARAK_MIN_KOTA,
+  JARAK_MUAT_KOTA,
+  jepitPose,
+  LEBIH,
+  lebihUntuk,
+  poseAwal,
+  samaPose,
+  susul,
+  type Pose,
+} from "./kamera";
 import {
   awanFrag,
   awanVert,
@@ -24,8 +43,6 @@ import {
 // Warna token dipakai apa adanya; shader bekerja langsung di sRGB.
 THREE.ColorManagement.enabled = false;
 
-/** Relief dilebih-lebihkan 5,5 kali supaya gunung terbaca dari ketinggian provinsi. */
-const LEBIH = 5.5;
 /** Lebar laut tambahan di sekeliling lembar data, px, dan jumlah petaknya. */
 const LUAR = 900;
 const PINGGIR = 14;
@@ -33,10 +50,14 @@ const SATUAN_PER_METER = LEBIH / 303.4;
 
 export type Mutu = "ringan" | "standar" | "ultra";
 
-const profilMutu: Record<Mutu, { segmen: number; dpr: number; awan: boolean; hujan: number }> = {
-  ringan: { segmen: 256, dpr: 1, awan: false, hujan: 0 },
-  standar: { segmen: 448, dpr: 1.5, awan: true, hujan: 260 },
-  ultra: { segmen: 768, dpr: 2, awan: true, hujan: 700 },
+/** `citra`: zoom ubin satelit di relief; 11 berarti tekstur 4096 px. */
+const profilMutu: Record<
+  Mutu,
+  { segmen: number; dpr: number; awan: boolean; hujan: number; citra: number }
+> = {
+  ringan: { segmen: 256, dpr: 1, awan: false, hujan: 0, citra: 9 },
+  standar: { segmen: 448, dpr: 1.5, awan: true, hujan: 260, citra: 10 },
+  ultra: { segmen: 768, dpr: 2, awan: true, hujan: 700, citra: 11 },
 };
 
 export interface AreaCuaca {
@@ -173,6 +194,24 @@ export class Adegan {
   private tataLabel = 0;
   private readonly labelTampil = new WeakMap<HTMLElement, boolean>();
 
+  private lebih = LEBIH;
+  /** Tinggi titik yang dilihat kamera, satuan peta. */
+  private tinggiPusat = 0;
+  private naik = 1;
+  private citra: CitraSatelit | undefined;
+  private citraMau = false;
+  private citraKuat = 0;
+  private kota: PetaKota | undefined;
+  private kotaMungkin = false;
+  private kotaDiminta = false;
+  private kotaKuat = 0;
+  private kotaIkut = 0;
+  private jedaUkur = 0;
+
+  /** Dipanggil sekali saat kamera menuju skala kota, supaya petanya sempat dimuat. */
+  onDekat: (() => void) | undefined;
+  /** Citra satelit benar-benar tampil; bila sumbernya mati, peta tetap lukisan. */
+  onCitra: ((tampil: boolean) => void) | undefined;
   /** Dipanggil bila perangkat tidak sanggup menjaga 30 bingkai per detik. */
   onLambat: ((fps: number) => void) | undefined;
   onGerak: ((pose: Pose) => void) | undefined;
@@ -221,6 +260,9 @@ export class Adegan {
         uWarnaHujan: { value: new THREE.Color(lapisan.siang.laut[1]) },
         uHujan: { value: 1 },
         uGelap: { value: 0 },
+        tCitraDasar: { value: null },
+        tCitra: { value: null },
+        uCitra: { value: 0 },
       },
     });
     this.bahanTitik = new THREE.ShaderMaterial({
@@ -287,8 +329,12 @@ export class Adegan {
 
     this.terapkanWarna();
     if (this.area.length > 0) this.setCuaca(this.area);
+    if (this.citraMau) this.muatCitra();
     await this.renderer.compileAsync(this.adegan, this.kamera);
-    if (!this.tenang) this.tumbuhMulai = this.jam;
+    if (!this.tenang) {
+      this.tumbuhMulai = this.jam;
+      this.naik = 0;
+    }
     this.gambarUlang();
   }
 
@@ -355,7 +401,11 @@ export class Adegan {
       for (let k = 0; k < n; k++) {
         const px = x + (dx * k) / n;
         const py = y + (dy * k) / n;
-        hasil.push(px - LEBAR / 2, this.permukaan(px, py) + angkat, py - TINGGI / 2);
+        hasil.push(
+          px - LEBAR / 2,
+          this.sampel(px, py) * SATUAN_PER_METER + angkat,
+          py - TINGGI / 2,
+        );
       }
     }
     return hasil;
@@ -424,6 +474,7 @@ export class Adegan {
 
   setTema(tema: Tema): void {
     this.tema = tema;
+    this.kabariKota();
     this.terapkanWarna();
     if (this.area.length > 0) this.setCuaca(this.area);
     this.gambarUlang();
@@ -440,8 +491,10 @@ export class Adegan {
     u["uGelap"]!.value = this.tema === "malam" ? 1 : 0;
     this.bahanTitik.uniforms["uWarnaDiam"]!.value = new THREE.Color(l.batas);
     this.renderer.setClearColor(new THREE.Color(l.laut[0]), 1);
-    this.garisKab?.bahan.color.set(l.batas);
-    this.bahanSorot?.color.set(this.tema === "siang" ? "#0b1a3a" : "#ffffff");
+    const foto = this.pakaiFoto;
+    this.onCitra?.(foto);
+    this.garisKab?.bahan.color.set(foto ? "#ffffff" : l.batas);
+    this.bahanSorot?.color.set(this.tema === "siang" && !foto ? "#0b1a3a" : "#ffffff");
     this.warnaiSungai();
   }
 
@@ -451,25 +504,31 @@ export class Adegan {
   setSungai(status: Readonly<Partial<Record<string, Tingkat>>>, tampil = true): void {
     this.statusSungai = status;
     this.sungaiTampil = tampil;
+    this.kabariKota();
     this.warnaiSungai();
     this.gambarUlang();
   }
 
   private warnaiSungai(): void {
     const l = lapisan[this.tema];
+    const foto = this.pakaiFoto;
     for (const [nama, { dasar, arus }] of this.sungai) {
       const t = this.statusSungai[nama];
       const naik = t !== undefined && t > 1;
-      dasar.color.set(naik ? MERAH_KE_KUNING[t] : l.sungai);
+      dasar.color.set(naik ? MERAH_KE_KUNING[t] : foto ? "#8cc4ff" : l.sungai);
       dasar.linewidth = naik ? 4.5 : 2;
       dasar.visible = this.sungaiTampil;
-      arus.color.set(naik ? "#ffffff" : this.tema === "siang" ? "#a9c8f7" : "#ffffff");
+      arus.color.set(naik ? "#ffffff" : this.tema === "siang" && !foto ? "#a9c8f7" : "#ffffff");
       arus.linewidth = naik ? 1.8 : 1.3;
       arus.visible = this.sungaiTampil && !this.tenang;
     }
   }
 
+  private daftarRadius: readonly RadiusGempa[] = [];
+
   setRadius(daftar: readonly RadiusGempa[]): void {
+    this.daftarRadius = daftar;
+    this.kabariKota();
     const r = this.bahanRelief.uniforms["uRadius"]!.value as THREE.Vector4[];
     const w = this.bahanRelief.uniforms["uWarnaRadius"]!.value as THREE.Color[];
     for (let i = 0; i < MAKS_RADIUS; i++) {
@@ -525,6 +584,7 @@ export class Adegan {
 
   setCuaca(area: readonly AreaCuaca[]): void {
     this.area = area;
+    this.kabariKota();
     if (!this.tirai) return;
     const ctx = this.tirai.kanvas.getContext("2d");
     if (!ctx) return;
@@ -566,7 +626,7 @@ export class Adegan {
         const y = y0 + Math.random() * (y1 - y0);
         if (!ctx.isPointInPath(x, y)) continue;
         const acak = Math.random();
-        const dasar = this.permukaan(x, y);
+        const dasar = this.sampel(x, y) * SATUAN_PER_METER;
         for (const ujung of [0, 1])
           tetes.push(x - LEBAR / 2, y - TINGGI / 2, dasar, acak + ujung * 2);
         i++;
@@ -591,16 +651,17 @@ export class Adegan {
       uniforms: {
         uWaktu: this.bahanRelief.uniforms["uWaktu"]!,
         uAda: { value: 1 },
+        uLebih: { value: 1 },
         uWarna: {
           value: new THREE.Color(this.tema === "siang" ? lapisan.siang.laut[0] : "#ffffff"),
         },
       },
       vertexShader: /* glsl */ `
-        attribute vec4 aTetes; uniform float uWaktu; varying float vA;
+        attribute vec4 aTetes; uniform float uWaktu; uniform float uLebih; varying float vA;
         void main() {
           float ujung = step(1.5, aTetes.w); float r = aTetes.w - ujung * 2.0;
           float f = fract(uWaktu * (0.5 + r * 0.3) + r * 7.0);
-          float y = aTetes.z + (1.0 - f) * 62.0 + ujung * 7.0;
+          float y = aTetes.z * uLebih + (1.0 - f) * 62.0 + ujung * 7.0;
           vA = smoothstep(0.0, 0.15, f) * (1.0 - ujung * 0.9);
           gl_Position = projectionMatrix * viewMatrix * vec4(aTetes.x + ujung * 1.6, y, aTetes.y, 1.0);
         }`,
@@ -687,6 +748,115 @@ export class Adegan {
     this.gambarUlang();
   }
 
+  /** Citra satelit di permukaan relief; `false` mengembalikan lukisan kertas berlapis. */
+  setCitra(pakai: boolean): void {
+    if (pakai === this.citraMau) return;
+    this.citraMau = pakai;
+    this.kabariKota();
+    if (pakai) this.muatCitra();
+    this.terapkanWarna();
+    this.gambarUlang();
+  }
+
+  private get pakaiFoto(): boolean {
+    return this.citraMau && this.citra?.siap === true;
+  }
+
+  private muatCitra(): void {
+    const r = this.relief;
+    if (!r || this.citra) return;
+    const zoom = Math.min(
+      profilMutu[this.mutu].citra,
+      9 + Math.floor(Math.log2(this.renderer.capabilities.maxTextureSize / 1024)),
+    );
+    const adaDarat = (x0: number, y0: number, x1: number, y1: number) => {
+      for (let y = Math.max(0, y0); y < Math.min(TINGGI, y1); y += 4)
+        for (let x = x0; x < Math.min(LEBAR, x1); x += 4)
+          if (r.kab[Math.floor(y * 2) * LEBAR * 2 + Math.floor(x * 2)]! > 0) return true;
+      return false;
+    };
+    let dulu = false;
+    this.citra = new CitraSatelit(this.renderer, zoom, adaDarat, () => {
+      if (!dulu && this.citra?.siap) {
+        dulu = true;
+        this.terapkanWarna();
+      }
+      this.gambarUlang();
+    });
+    this.bahanRelief.uniforms["tCitraDasar"]!.value = this.citra.dasar;
+    this.bahanRelief.uniforms["tCitra"]!.value = this.citra.tajam;
+  }
+
+  // --- Skala kota ---------------------------------------------------------------
+
+  /** Boleh mendekat sampai skala jalan; `false` mengembalikan kamera ke batas relief. */
+  setKotaMungkin(mungkin: boolean): void {
+    this.kotaMungkin = mungkin;
+    this.kotaDiminta = this.kota !== undefined;
+    if (!mungkin && this.target.jarak < JARAK_MIN) this.keposisi(this.target, 5);
+    this.gambarUlang();
+  }
+
+  setKota(kota: PetaKota | undefined): void {
+    this.kota = kota;
+    this.kotaDiminta = kota !== undefined;
+    this.kotaKuat = 0;
+    this.kotaIkut = 0;
+    this.jedaUkur = 5;
+    this.gambarUlang();
+  }
+
+  /** Semua yang perlu diketahui peta kota supaya isinya sama dengan relief. */
+  get keadaanKota(): KeadaanKota {
+    return {
+      tema: this.tema,
+      citra: this.citraMau ? "satelit" : "lukisan",
+      ringan: this.mutu === "ringan",
+      sungai: this.statusSungai,
+      sungaiTampil: this.sungaiTampil,
+      area: this.area,
+      radius: this.daftarRadius,
+    };
+  }
+
+  private kabariKota(): void {
+    this.kota?.ubah(this.keadaanKota);
+  }
+
+  get pikselRatio(): number {
+    return this.renderer.getPixelRatio();
+  }
+
+  get jarakMin(): number {
+    return this.kotaMungkin ? JARAK_MIN_KOTA : JARAK_MIN;
+  }
+
+  /** Mengatur pertukaran relief dan peta kota. Mengembalikan true selama masih berubah. */
+  private majukanKota(dt: number): boolean {
+    const dekat = Math.min(this.target.jarak, this.kini.jarak) < JARAK_MUAT_KOTA;
+    if (dekat && this.kotaMungkin && !this.kotaDiminta) {
+      this.kotaDiminta = true;
+      this.onDekat?.();
+    }
+    const k = this.kota;
+    if (!k) return false;
+    const mau = this.kotaMungkin ? bobotKota(this.kini.jarak) : 0;
+    // Tidak dimunculkan sebelum jalannya lengkap; sesudah muncul ia ikut sampai ditinggalkan.
+    const tuju = this.kotaKuat > 0.02 || k.termuat ? mau : 0;
+    this.kotaKuat += (tuju - this.kotaKuat) * (1 - Math.exp(-dt * 9));
+    if (Math.abs(tuju - this.kotaKuat) < 0.004) this.kotaKuat = tuju;
+    if (this.kotaKuat > 0) k.ikuti(this.kini, this.geserLayar, true);
+    else if (dekat && this.jam - this.kotaIkut > 0.2) {
+      this.kotaIkut = this.jam;
+      // Selagi terbang, yang dimuat adalah tempat tujuannya.
+      if (this.terbang && this.terbang.ke.jarak < JARAK_MUAT_KOTA)
+        k.ikuti(this.terbang.ke, this.geserTarget, false);
+      else if (this.kini.jarak < JARAK_MUAT_KOTA) k.ikuti(this.kini, this.geserLayar, false);
+    }
+    k.tampil(this.kotaKuat);
+    return this.kotaKuat !== tuju || (mau > 0 && tuju === 0);
+  }
+
   // --- Kamera -------------------------------------------------------------------
 
   get pose(): Pose {
@@ -703,13 +873,13 @@ export class Adegan {
   keposisi(pose: Pose, laju = 9): void {
     this.terbang = undefined;
     this.laju = laju;
-    this.target = jepitPose(pose);
+    this.target = jepitPose(pose, this.jarakMin);
     if (this.tenang) this.kini = this.target;
     this.gambarUlang();
   }
 
   terbangKe(pose: Pose, lama = 1.9): void {
-    const ke = jepitPose(pose);
+    const ke = jepitPose(pose, this.jarakMin);
     // Putar lewat arah terdekat.
     const putar = Math.round((this.kini.azimut - ke.azimut) / (2 * Math.PI)) * 2 * Math.PI;
     const akhir = { ...ke, azimut: ke.azimut + putar };
@@ -750,12 +920,22 @@ export class Adegan {
     this.mutu = mutu;
     if (this.jaring) this.buatJaring();
     this.setUkuran(this.lebar, this.tinggi);
+    this.kota?.setPiksel(this.pikselRatio);
     this.setCuaca(this.area);
+    if (this.citra) {
+      this.citra.hancur();
+      this.citra = undefined;
+      this.citraKuat = 0;
+      if (this.citraMau) this.muatCitra();
+    }
   }
 
   private tempatkanKamera(): void {
     const { x, y, jarak, azimut, miring } = this.kini;
-    const ty = this.permukaan(x, y) * 0.6;
+    // Dari jauh kamera membidik setengah lereng supaya tidak naik turun saat digeser; di
+    // skala kota ia membidik tanah, sama dengan MapLibre.
+    const ty = this.permukaan(x, y) * (0.6 + 0.4 * bobotKota(jarak));
+    this.tinggiPusat = ty;
     const datar = Math.sin(miring) * jarak;
     this.kamera.position.set(
       x - LEBAR / 2 + Math.sin(azimut) * datar,
@@ -770,7 +950,7 @@ export class Adegan {
     this.kamera.lookAt(x - LEBAR / 2, ty, y - TINGGI / 2);
     const g = this.geserLayar;
     this.kamera.setViewOffset(this.lebar, this.tinggi, -g.x, -g.y, this.lebar, this.tinggi);
-    this.kamera.near = Math.max(2, jarak * 0.05);
+    this.kamera.near = Math.min(20, jarak * 0.05);
     this.kamera.far = jarak * 6 + 800;
     this.kamera.updateProjectionMatrix();
     this.kamera.updateMatrixWorld();
@@ -795,7 +975,7 @@ export class Adegan {
   }
 
   private permukaan(x: number, y: number): number {
-    return this.sampel(x, y) * SATUAN_PER_METER;
+    return (this.sampel(x, y) * SATUAN_PER_METER * this.lebih) / LEBIH;
   }
 
   private readonly sinar = new THREE.Raycaster();
@@ -803,6 +983,7 @@ export class Adegan {
   /** Titik peta di bawah posisi layar, dengan menyusuri sinar sampai menembus permukaan. */
   ambil(sx: number, sy: number): TitikPeta | undefined {
     if (!this.relief) return undefined;
+    if (this.kota && this.kotaKuat > 0.5) return this.titikDi(this.kota.kePeta({ x: sx, y: sy }));
     const ndc = new THREE.Vector2((sx / this.lebar) * 2 - 1, 1 - (sy / this.tinggi) * 2);
     this.sinar.setFromCamera(ndc, this.kamera);
     const { origin: o, direction: d } = this.sinar.ray;
@@ -826,8 +1007,13 @@ export class Adegan {
     t += langkah * 0.5;
     const x = o.x + d.x * t + LEBAR / 2;
     const y = o.z + d.z * t + TINGGI / 2;
-    if (x < 0 || y < 0 || x >= LEBAR || y >= TINGGI) return undefined;
+    return this.titikDi({ x, y });
+  }
+
+  private titikDi({ x, y }: Titik): TitikPeta | undefined {
     const r = this.relief;
+    if (!r) return undefined;
+    if (x < 0 || y < 0 || x >= LEBAR || y >= TINGGI) return undefined;
     return {
       x,
       y,
@@ -837,13 +1023,13 @@ export class Adegan {
     };
   }
 
-  /** Titik di bidang datar y = 0; dipakai menyeret supaya tidak melompat di lereng. */
+  /** Titik di bidang datar setinggi pusat pandang; dipakai menyeret supaya tidak melompat di lereng. */
   bidang(sx: number, sy: number): Titik | undefined {
     const ndc = new THREE.Vector2((sx / this.lebar) * 2 - 1, 1 - (sy / this.tinggi) * 2);
     this.sinar.setFromCamera(ndc, this.kamera);
     const { origin: o, direction: d } = this.sinar.ray;
     if (d.y >= -0.05) return undefined;
-    const t = -o.y / d.y;
+    const t = (this.tinggiPusat - o.y) / d.y;
     return { x: o.x + d.x * t + LEBAR / 2, y: o.z + d.z * t + TINGGI / 2 };
   }
 
@@ -863,6 +1049,7 @@ export class Adegan {
   private tempatkanJangkar(): void {
     const label: { j: Jangkar; sx: number; sy: number }[] = [];
     const penanda: [number, number][] = [];
+    const kota = this.kotaKuat > 0 ? this.kota : undefined;
     for (const j of this.jangkar) {
       this.bantu.set(
         j.x - LEBAR / 2,
@@ -870,9 +1057,15 @@ export class Adegan {
         j.y - TINGGI / 2,
       );
       this.bantu.project(this.kamera);
-      const sx = ((this.bantu.x + 1) / 2) * this.lebar;
-      const sy = ((1 - this.bantu.y) / 2) * this.tinggi;
+      let sx = ((this.bantu.x + 1) / 2) * this.lebar;
+      let sy = ((1 - this.bantu.y) / 2) * this.tinggi;
       const depan = this.bantu.z < 1;
+      // Medan peta kota lebih rinci dari relief, jadi penanda ikut ketinggiannya.
+      if (kota && depan && j.urutan === undefined) {
+        const k = kota.keLayar(j);
+        sx += (k.x - sx) * this.kotaKuat;
+        sy += (k.y - sy) * this.kotaKuat;
+      }
       j.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)`;
       if (j.urutan === undefined) {
         j.el.style.visibility = depan ? "visible" : "hidden";
@@ -899,6 +1092,8 @@ export class Adegan {
       const t = j.el.offsetHeight / 2 + 2;
       const k: [number, number, number, number] = [sx - w, sy - t, sx + w, sy + t];
       const muat =
+        // Di skala kota, nama tempat berasal dari petanya sendiri.
+        this.kotaKuat < 0.4 &&
         this.kini.jarak <= (j.sampai ?? Infinity) &&
         k[0] > kiri &&
         k[2] < this.lebar &&
@@ -962,16 +1157,26 @@ export class Adegan {
 
     if (this.tumbuhMulai >= 0) {
       const t = Math.min(1, (this.jam - this.tumbuhMulai) / 2.1);
-      const naik = 1 - (1 - t) ** 4;
-      this.bersama["uTumbuh"]!.value = naik;
-      for (const obj of this.benda.children) {
-        if (obj instanceof LineSegments2 || obj === this.grupCuaca)
-          obj.scale.y = Math.max(naik, 0.001);
-      }
+      this.naik = 1 - (1 - t) ** 4;
+      this.bersama["uTumbuh"]!.value = this.naik;
       if (t >= 1) this.tumbuhMulai = -1;
       bergerak = true;
     }
     bergerak = this.majukanGelombang() || bergerak;
+    this.ratakan();
+
+    const masihAntre = this.citra?.pasang() ?? false;
+    const citraTuju = this.pakaiFoto ? 1 : 0;
+    if (this.citraKuat !== citraTuju) {
+      const d = citraTuju - this.citraKuat;
+      this.citraKuat =
+        this.tenang || Math.abs(d) < 0.01
+          ? citraTuju
+          : this.citraKuat + d * (1 - Math.exp(-dt * 4));
+      bergerak = true;
+    }
+    this.bahanRelief.uniforms["uCitra"]!.value = this.citraKuat;
+    bergerak = this.majukanKota(dt) || masihAntre || bergerak;
 
     const su = this.bahanRelief.uniforms["uSorotKuat"]!;
     const sorotTujuan = this.sorot >= 0 ? 1 : 0;
@@ -994,12 +1199,17 @@ export class Adegan {
       a.rotation.x = -Math.PI / 2 + this.kini.miring * 0.85;
       a.position.y = 84 + Math.sin(this.jam * 0.6) * 2.5;
     }
-    if (this.hujan)
-      (this.hujan.material as THREE.ShaderMaterial).uniforms["uAda"]!.value =
-        this.kini.miring > 0.2 ? 1 : 0;
+    if (this.hujan) {
+      const u = (this.hujan.material as THREE.ShaderMaterial).uniforms;
+      u["uAda"]!.value = this.kini.miring > 0.2 ? 1 : 0;
+      u["uLebih"]!.value = (this.lebih / LEBIH) * this.naik;
+    }
 
+    const tertutup = this.kotaKuat >= 1;
     const berarus =
-      !this.tenang && (this.sungaiTampil || (this.hujanTampil && this.area.length > 0));
+      !tertutup &&
+      !this.tenang &&
+      (this.sungaiTampil || (this.hujanTampil && this.area.length > 0));
     if (berarus) {
       this.bahanRelief.uniforms["uWaktu"]!.value = this.jam;
       for (const { arus } of this.sungai.values()) arus.dashOffset = -this.jam * 7;
@@ -1013,12 +1223,23 @@ export class Adegan {
       this.tataLabel = 0;
       this.tempatkanJangkar();
     }
-    if (this.relief) this.renderer.render(this.adegan, this.kamera);
+    if (this.relief && !tertutup) this.renderer.render(this.adegan, this.kamera);
     if (this.perlu > 0) this.perlu--;
 
     if (bergerak || berarus || this.perlu > 0) this.rangka = requestAnimationFrame(this.bingkai);
     else this.terakhir = 0;
   };
+
+  /** Menyamakan tinggi relief dan garis di atasnya dengan jarak pandang. */
+  private ratakan(): void {
+    this.lebih = lebihUntuk(this.kini.jarak);
+    const f = this.lebih / LEBIH;
+    this.bersama["uTinggi"]!.value = SATUAN_PER_METER * f;
+    const skala = Math.max(this.naik * f, 0.001);
+    for (const obj of this.benda.children) {
+      if (obj instanceof LineSegments2 || obj === this.grupCuaca) obj.scale.y = skala;
+    }
+  }
 
   private majukanGelombang(): boolean {
     const u = this.bersama["uGelombang"]!.value as THREE.Vector4[];
@@ -1050,6 +1271,11 @@ export class Adegan {
 
   /** Lapor lambat hanya bila 2 detik berturut-turut di bawah 30 bingkai per detik. */
   private ukurLaju(dt: number): void {
+    // Membangun peta kota sempat menahan bingkai; itu bukan tanda perangkat lemah.
+    if (this.jedaUkur > 0) {
+      this.jedaUkur -= dt;
+      return;
+    }
     if (dt > 0.5 || this.tumbuhMulai >= 0) return;
     this.bingkaiDihitung += dt;
     this.bingkaiLambat =
@@ -1064,6 +1290,7 @@ export class Adegan {
   hancur(): void {
     this.setAktif(false);
     this.jangkar.clear();
+    this.citra?.hancur();
     this.adegan.traverse((o) => {
       if (o instanceof THREE.Mesh || o instanceof THREE.Points || o instanceof THREE.LineSegments) {
         (o.geometry as THREE.BufferGeometry).dispose();

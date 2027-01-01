@@ -7,9 +7,10 @@ export const LEBAR = 1024;
 export const TINGGI = 912;
 export const KM_PER_PX = 0.3034;
 
-const UBIN_X = 407;
-const UBIN_Y = 264;
-const POTONG = 32;
+export const UBIN_X = 407;
+export const UBIN_Y = 264;
+/** Baris piksel ubin yang dibuang dari atas lembar. */
+export const POTONG = 32;
 const SKALA = 2 ** 9;
 
 export interface Titik {

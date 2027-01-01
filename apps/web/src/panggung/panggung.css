@@ -6,7 +6,7 @@
   overflow: hidden;
 }
 
-.panggung canvas {
+.panggung > canvas {
   display: block;
   width: 100%;
   height: 100%;
@@ -14,17 +14,31 @@
   transition: opacity 0.6s;
 }
 
-.panggung[data-siap="true"] canvas {
+.panggung[data-siap="true"] > canvas {
   opacity: 1;
 }
 
-.panggung[data-interaktif="true"] canvas {
+.panggung[data-interaktif="true"] > canvas {
   cursor: grab;
   touch-action: none;
 }
 
-.panggung canvas[data-seret] {
+.panggung > canvas[data-seret] {
   cursor: grabbing;
+}
+
+/* Peta skala kota di atas relief; kendalinya tetap milik kanvas relief. */
+.kota {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.kota canvas {
+  position: absolute;
+  inset: 0;
 }
 
 .peta-datar {
@@ -100,6 +114,12 @@
   -webkit-text-stroke-color: rgb(8 27 69 / 0.75);
 }
 
+[data-citra="satelit"] .label span,
+[data-citra="satelit"] .label[data-jenis="sungai"] span {
+  color: #fff;
+  -webkit-text-stroke-color: rgb(8 20 46 / 0.8);
+}
+
 .label small {
   display: block;
   font-size: 0.6875rem;
@@ -158,6 +178,47 @@
 [data-tema="malam"] .label[data-jenis="laut"] span {
   color: #fff;
   -webkit-text-stroke: 0;
+}
+
+/* Sumber peta wajib terlihat (ODbL, CC BY-NC-SA). */
+.atribusi {
+  position: absolute;
+  right: 16px;
+  bottom: 4px;
+  margin: 0;
+  padding: 1px 8px;
+  background: rgb(11 26 58 / 0.72);
+  color: #fff;
+  font-size: 0.6875rem;
+  line-height: 1.45;
+  border-radius: var(--sudut-kecil);
+}
+
+.atribusi-sempit {
+  display: none;
+}
+
+/* Waktu dan lembar bawah memenuhi tepi bawah layar sempit. */
+@media (max-width: 899px) {
+  .atribusi-lebar {
+    display: none;
+  }
+
+  .atribusi-sempit {
+    display: block;
+    inset: 176px auto auto 14px;
+    max-width: 250px;
+  }
+
+  .atribusi-sempit summary {
+    min-height: 24px;
+    align-content: center;
+    cursor: pointer;
+  }
+}
+
+.atribusi a {
+  color: inherit;
 }
 
 .penanda {

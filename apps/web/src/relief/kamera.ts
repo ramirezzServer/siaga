@@ -1,4 +1,4 @@
-import { LEBAR, TINGGI } from "./geo";
+import { keLatLon, LEBAR, TINGGI } from "./geo";
 
 /** Cara pandang: titik yang dilihat, jarak, arah mata angin, dan kemiringan (0 = tegak lurus). */
 export interface Pose {
@@ -9,23 +9,66 @@ export interface Pose {
   readonly miring: number;
 }
 
+/** Batas terdekat relief; lebih dekat dari ini piksel 300 m-nya terlihat. */
 export const JARAK_MIN = 70;
+/** Batas terdekat bila peta kota tersedia: kira-kira satu blok rumah. */
+export const JARAK_MIN_KOTA = 2.6;
 export const JARAK_MAKS = 2400;
 const MIRING_MAKS = 1.15;
 
 export const poseAwal: Pose = { x: 540, y: 425, jarak: 1180, azimut: 0, miring: 0.62 };
 
+/** Relief dilebih-lebihkan 5,5 kali supaya gunung terbaca dari ketinggian provinsi. */
+export const LEBIH = 5.5;
+/** Di skala kota medan hampir apa adanya. */
+export const LEBIH_KOTA = 1.5;
+/** Peta kota mulai dimuat, mulai terlihat, dan menggantikan relief sepenuhnya. */
+export const JARAK_MUAT_KOTA = 420;
+const KOTA_MULAI = 250;
+const KOTA_PENUH = 160;
+
 const jepit = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 export const halus = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 const campur = (a: number, b: number, t: number) => a + (b - a) * t;
 
-export function jepitPose(p: Pose): Pose {
+export function jepitPose(p: Pose, jarakMin = JARAK_MIN): Pose {
   return {
     x: jepit(p.x, 20, LEBAR - 20),
     y: jepit(p.y, 20, TINGGI - 20),
-    jarak: jepit(p.jarak, JARAK_MIN, JARAK_MAKS),
+    jarak: jepit(p.jarak, jarakMin, JARAK_MAKS),
     azimut: p.azimut,
     miring: jepit(p.miring, 0, MIRING_MAKS),
+  };
+}
+
+const landai = (a: number, b: number, v: number) => {
+  const t = jepit((v - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+
+/** Relief merata selagi didekati, sampai sama dengan medan peta kota saat keduanya bertukar. */
+export function lebihUntuk(jarak: number): number {
+  return LEBIH_KOTA + (LEBIH - LEBIH_KOTA) * landai(KOTA_MULAI, 640, jarak);
+}
+
+/** Seberapa terlihat peta kota di jarak ini: 0 hanya relief, 1 hanya peta kota. */
+export function bobotKota(jarak: number): number {
+  return 1 - landai(Math.log(KOTA_PENUH), Math.log(KOTA_MULAI), Math.log(jarak));
+}
+
+/**
+ * Pose relief sebagai kamera MapLibre. Keduanya memakai sudut pandang FOV yang sama dan
+ * jarak kamera yang sama ke titik pusat, jadi gambarnya berimpit tanpa penyetelan.
+ */
+export function keKameraKota(p: Pose, tinggiLayar: number) {
+  const { lat, lon } = keLatLon(p.x, p.y);
+  const perPiksel = (2 * Math.tan((FOV * Math.PI) / 360) * p.jarak) / tinggiLayar;
+  return {
+    center: [lon, lat] as [number, number],
+    // Peta relief = piksel dunia zoom 9 berubin 256, setara zoom 8 MapLibre (ubin 512).
+    zoom: 8 - Math.log2(perPiksel),
+    pitch: (p.miring * 180) / Math.PI,
+    bearing: (-p.azimut * 180) / Math.PI,
   };
 }
 

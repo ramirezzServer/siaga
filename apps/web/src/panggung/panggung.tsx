@@ -13,10 +13,13 @@ import {
   type ReactNode,
 } from "react";
 
+import type { Citra } from "@/kota/gaya";
+import type { PetaKota } from "@/kota/kota";
 import { useJalur } from "@/lib/tautan";
 import type { Adegan, Jangkar, Mutu } from "@/relief/adegan";
 import { muatWilayah, type Wilayah } from "@/relief/data";
 
+import { Atribusi } from "./atribusi";
 import { PetaDatar } from "./peta-datar";
 
 export type PilihanMutu = "otomatis" | Mutu;
@@ -28,10 +31,12 @@ interface IsiPanggung {
   readonly datar: boolean;
   readonly wilayah: Wilayah | undefined;
   readonly tema: Tema;
+  readonly citra: Citra;
   readonly mutu: PilihanMutu;
   readonly mutuNyata: Mutu;
   readonly kabar: string;
   setTema: (t: Tema) => void;
+  setCitra: (c: Citra) => void;
   setMutu: (m: PilihanMutu) => void;
 }
 
@@ -78,20 +83,24 @@ function tebakMutu(): Mutu {
  */
 export function Panggung({ children }: { children: ReactNode }) {
   const kanvasRef = useRef<HTMLCanvasElement>(null);
+  const kotaRef = useRef<HTMLDivElement>(null);
   const [kanvas, setKanvas] = useState<HTMLCanvasElement | null>(null);
   const [adegan, setAdegan] = useState<Adegan>();
   const [datar, setDatar] = useState(false);
   const [wilayah, setWilayah] = useState<Wilayah>();
   const [tema, aturTema] = useState<Tema>("siang");
+  const [citra, aturCitra] = useState<Citra>("satelit");
   const [mutu, aturMutu] = useState<PilihanMutu>("otomatis");
   const [mutuNyata, setMutuNyata] = useState<Mutu>("standar");
   const [kabar, setKabar] = useState("");
   const jalur = useJalur();
   const perluPeta = !jalur.startsWith("/kit");
+  const interaktif = jalur.startsWith("/peta") || jalur.startsWith("/kejadian");
 
   useEffect(() => {
     const t = baca("siaga.tema");
     if (t === "malam") aturTema("malam");
+    if (baca("siaga.citra") === "lukisan") aturCitra("lukisan");
     const m = baca("siaga.mutu");
     if (m === "ringan" || m === "standar" || m === "ultra") aturMutu(m);
   }, []);
@@ -147,6 +156,54 @@ export function Panggung({ children }: { children: ReactNode }) {
     };
   }, [perluPeta]);
 
+  // Beranda tetap lukisan: teksnya dirancang di atas warna itu, dan citra baru diunduh
+  // saat peta dibuka.
+  const foto = citra === "satelit" && interaktif;
+  useEffect(() => {
+    if (!adegan) return;
+    adegan.onCitra = (tampil) => {
+      document.documentElement.dataset["citra"] = tampil ? "satelit" : "lukisan";
+    };
+    adegan.setCitra(foto);
+  }, [foto, adegan]);
+
+  // Peta kota hanya diunduh saat kamera mulai mendekat.
+  useEffect(() => {
+    const el = kotaRef.current;
+    if (!adegan || !el) return;
+    let batal = false;
+    let kota: PetaKota | undefined;
+    const lepas = () => {
+      adegan.setKota(undefined);
+      kota?.hancur();
+      kota = undefined;
+    };
+    const gagal = (e?: unknown) => {
+      if (batal) return;
+      if (e) console.warn("peta kota tidak tersedia:", e);
+      lepas();
+      adegan.setKotaMungkin(false);
+      setKabar("Peta jalan belum bisa dimuat. Peta relief tetap bisa dipakai.");
+    };
+    adegan.onDekat = () => {
+      const mulai = async () => {
+        const { PetaKota: Kelas } = await import("@/kota/kota");
+        if (batal) return;
+        kota = new Kelas(el, adegan.keadaanKota, adegan.pose, adegan.pikselRatio, gagal);
+        adegan.setKota(kota);
+      };
+      mulai().catch(gagal);
+    };
+    return () => {
+      batal = true;
+      adegan.onDekat = undefined;
+      lepas();
+    };
+  }, [adegan]);
+  useEffect(() => {
+    adegan?.setKotaMungkin(interaktif);
+  }, [adegan, interaktif]);
+
   // Turun satu tingkat saat perangkat tidak sanggup, kecuali pengguna memilih sendiri.
   useEffect(() => {
     if (!adegan) return;
@@ -173,6 +230,10 @@ export function Panggung({ children }: { children: ReactNode }) {
     aturTema(t);
     simpan("siaga.tema", t);
   }, []);
+  const setCitra = useCallback((c: Citra) => {
+    aturCitra(c);
+    simpan("siaga.citra", c);
+  }, []);
   const setMutu = useCallback(
     (m: PilihanMutu) => {
       aturMutu(m);
@@ -185,11 +246,36 @@ export function Panggung({ children }: { children: ReactNode }) {
   );
 
   const isi = useMemo<IsiPanggung>(
-    () => ({ adegan, kanvas, datar, wilayah, tema, mutu, mutuNyata, kabar, setTema, setMutu }),
-    [adegan, kanvas, datar, wilayah, tema, mutu, mutuNyata, kabar, setTema, setMutu],
+    () => ({
+      adegan,
+      kanvas,
+      datar,
+      wilayah,
+      tema,
+      citra,
+      mutu,
+      mutuNyata,
+      kabar,
+      setTema,
+      setCitra,
+      setMutu,
+    }),
+    [
+      adegan,
+      kanvas,
+      datar,
+      wilayah,
+      tema,
+      citra,
+      mutu,
+      mutuNyata,
+      kabar,
+      setTema,
+      setCitra,
+      setMutu,
+    ],
   );
 
-  const interaktif = jalur.startsWith("/peta") || jalur.startsWith("/kejadian");
   return (
     <Konteks.Provider value={isi}>
       <MotionConfig reducedMotion="user">
@@ -204,9 +290,11 @@ export function Panggung({ children }: { children: ReactNode }) {
             ref={kanvasRef}
             tabIndex={interaktif && !datar ? 0 : -1}
             role="application"
-            aria-label="Peta relief Jawa Barat. Panah untuk menggeser, plus dan minus untuk memperbesar, Shift dan panah untuk memutar. Semua kejadian juga ada di daftar."
+            aria-label="Peta Jawa Barat. Panah untuk menggeser, plus dan minus untuk memperbesar, Shift dan panah untuk memutar. Semua kejadian juga ada di daftar."
             aria-hidden={!interaktif || datar}
           />
+          <div ref={kotaRef} className="kota" />
+          {interaktif && adegan && <Atribusi satelit={foto} />}
         </div>
         {children}
         <p className="kabar" role="status" data-ada={kabar !== ""}>
