@@ -13,9 +13,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GO_MODULES: libs/go/platform libs/go/contracts services/geo-processor services/ingest
+  GO_MODULES: libs/go/platform libs/go/contracts services/geo-processor services/ingest services/realtime-gateway
   # Layanan yang wajib coverage domain + app >= 85%.
-  GO_SERVICES: services/geo-processor services/ingest
+  GO_SERVICES: services/geo-processor services/ingest services/realtime-gateway
 
 jobs:
   secrets:
@@ -61,6 +61,10 @@ jobs:
         with:
           version: v2.15.0
           working-directory: services/ingest
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.15.0
+          working-directory: services/realtime-gateway
       - uses: golangci/golangci-lint-action@v8
         with:
           version: v2.15.0
@@ -130,6 +134,9 @@ jobs:
           fz ./internal/domain/quakelabel FuzzBuildOrderIndependent
           fz ./internal/adapters/dyfi FuzzParseCells
           fz ./internal/app/capfeed FuzzReplayRoundTrip
+          cd ../realtime-gateway
+          fz ./internal/domain/h3cell FuzzParse
+          fz ./internal/domain/area FuzzNearMonotone
           cd ../../libs/go/platform
           fz ./otelx FuzzValidTraceParent
 
@@ -325,6 +332,9 @@ jobs:
           - service: geo-processor
             dockerfile: deploy/images/go/Dockerfile
             binaries: geo-processor import-regions
+          - service: realtime-gateway
+            dockerfile: deploy/images/go/Dockerfile
+            binaries: realtime-gateway
           - service: core-api
             dockerfile: deploy/images/node/Dockerfile
     steps:
@@ -354,6 +364,7 @@ jobs:
           case "${{ matrix.service }}" in
             ingest) scripts/image-smoke.sh --ingest siaga-ingest:ci ;;
             geo-processor) scripts/image-smoke.sh --geo siaga-geo-processor:ci ;;
+            realtime-gateway) scripts/image-smoke.sh --realtime siaga-realtime-gateway:ci ;;
             core-api) scripts/image-smoke.sh --core siaga-core-api:ci ;;
           esac
       - name: Pindai kerentanan image

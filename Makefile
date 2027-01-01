@@ -5,11 +5,12 @@ SHELL := bash
 .DEFAULT_GOAL := help
 
 COMPOSE     := docker compose -f deploy/compose/compose.lite.yaml --env-file .env
-GO_MODULES  := libs/go/platform libs/go/contracts services/geo-processor services/ingest
+GO_MODULES  := libs/go/platform libs/go/contracts services/geo-processor services/ingest services/realtime-gateway
 # Image layanan Go (deploy/images/go/Dockerfile): binary per layanan, sama dengan job CI images.
 IMAGE_TAG            ?= dev
 INGEST_BINARIES      := ingest archive replay backfill
 GEO_BINARIES         := geo-processor import-regions
+REALTIME_BINARIES    := realtime-gateway
 K6_IMAGE             := grafana/k6:2.4.0
 KUBECONFORM_IMAGE    := ghcr.io/yannh/kubeconform:v0.7.0
 # Image OTel Collector diambil dari manifest supaya validasi memakai versi yang sama.
@@ -129,7 +130,7 @@ grid-list: regions-fetch ## Bangun ulang simpul grid 0,25° Open-Meteo ingest (P
 	  -grid-out ../ingest/internal/adapters/sitelist/data/grid025_$(PROVINCE).txt
 
 ##@ Pipa data
-.PHONY: core ingest ingest-record geo calibrate-dedup dedup-labels felt-radius river-snap flood-threshold rain-threshold fire-threshold calibration-copy archive-ls archive-verify archive-upload archive-backup archive-backup-verify archive-restore archive-prune archive-maintain backup-setup replay backfill-openaq
+.PHONY: core realtime ingest ingest-record geo calibrate-dedup dedup-labels felt-radius river-snap flood-threshold rain-threshold fire-threshold calibration-copy archive-ls archive-verify archive-upload archive-backup archive-backup-verify archive-restore archive-prune archive-maintain backup-setup replay backfill-openaq
 ingest: ## Jalankan ingest (butuh `make up`); arsip ke Garage, status di http://127.0.0.1:8081/status
 	cd services/ingest && INGEST_ARCHIVE_URL="$(INGEST_ARCHIVE_URL)" go run ./cmd/ingest
 
@@ -191,6 +192,9 @@ core: ## Build lalu jalankan core-api (butuh `make up seed`); API di http://127.
 geo: ## Jalankan geo-processor (butuh `make up seed`); status di http://127.0.0.1:8082/status
 	@echo "geo-processor ($(GEO_DATABASE_URL_SAFE))"
 	@cd services/geo-processor && DATABASE_URL="$(GEO_DATABASE_URL)" go run ./cmd/geo-processor
+
+realtime: ## Jalankan realtime-gateway (butuh `make up` dan stream HAZARD dari `make geo`); ws://127.0.0.1:8085/v1/ws, SSE di /v1/events
+	@cd services/realtime-gateway && REALTIME_ORIGINS="$(or $(REALTIME_ORIGINS),http://localhost:3000)" go run ./cmd/realtime-gateway
 
 river-snap: ## Pilih sel GloFAS dari reanalisis 2020–2022 (jalan pertama ±10 menit, ±4.300 panggilan Open-Meteo; ulang gratis dari .cache/river-snap); peta cek di .cache/titik-sungai.geojson
 	go run ./services/ingest/cmd/river-snap -src docs/calibration/titik-sungai-32.csv \
@@ -299,6 +303,8 @@ fuzz: ## Fuzzing singkat semua target fuzz (30 detik per target)
 	  go test $${t%%:*} -run='^$$' -fuzz="^$${t##*:}\$$" -fuzztime=30s || exit 1; done
 	@cd services/ingest && for t in ./internal/domain/ratelimit:FuzzWindowBound ./internal/domain/ratelimit:FuzzPriorityHeadroom ./internal/domain/ratelimit:FuzzAvailable ./internal/domain/schedule:FuzzNextBounds ./internal/domain/forecast:FuzzOrder ./internal/domain/warning:FuzzParseReferences ./internal/adapters/bmkg:FuzzParse ./internal/adapters/bmkg:FuzzParseCAPDocuments ./internal/adapters/bmkg:FuzzParseForecastDocument ./internal/adapters/usgs:FuzzParse ./internal/adapters/openmeteo:FuzzParse ./internal/domain/airquality:FuzzClean ./internal/adapters/firms:FuzzParseFIRMS ./internal/adapters/openaq:FuzzParseOpenAQ ./internal/domain/archivekey:FuzzParse ./internal/domain/archivebundle:FuzzParse ./internal/domain/retention:FuzzExpiredMonotone ./internal/app/replay:FuzzRunOrdered ./internal/domain/threshold:FuzzDailyMaxSum ./internal/domain/threshold:FuzzLevel ./internal/domain/firecluster:FuzzClusterLinked ./internal/domain/firecluster:FuzzEvaluateMonotone ./internal/adapters/quakeml:FuzzParse ./internal/domain/quakelabel:FuzzBuildOrderIndependent ./internal/adapters/dyfi:FuzzParseCells ./internal/app/capfeed:FuzzReplayRoundTrip; do \
 	  go test $${t%%:*} -run='^$$' -fuzz="^$${t##*:}\$$" -fuzztime=30s || exit 1; done
+	@cd services/realtime-gateway && for t in ./internal/domain/h3cell:FuzzParse ./internal/domain/area:FuzzNearMonotone; do \
+	  go test $${t%%:*} -run='^$$' -fuzz="^$${t##*:}\$$" -fuzztime=30s || exit 1; done
 	@cd libs/go/platform && for t in ./otelx:FuzzValidTraceParent; do \
 	  go test $${t%%:*} -run='^$$' -fuzz="^$${t##*:}\$$" -fuzztime=30s || exit 1; done
 
@@ -306,19 +312,23 @@ check: lint test ## Semua pemeriksaan sebelum push
 
 ##@ Image dan manifest
 .PHONY: images images-smoke k8s-check otelcol-check
-images: ## Build image ingest, geo-processor, dan core-api untuk arsitektur mesin ini (IMAGE_TAG=dev)
+images: ## Build image ingest, geo-processor, realtime-gateway, dan core-api untuk arsitektur mesin ini (IMAGE_TAG=dev)
 	docker buildx build -f deploy/images/go/Dockerfile --target ingest --load \
 	  --build-arg SERVICE=ingest --build-arg BINARIES="$(INGEST_BINARIES)" \
 	  --build-arg VERSION="$$(git describe --always --dirty)" -t siaga-ingest:$(IMAGE_TAG) .
 	docker buildx build -f deploy/images/go/Dockerfile --target geo-processor --load \
 	  --build-arg SERVICE=geo-processor --build-arg BINARIES="$(GEO_BINARIES)" \
 	  --build-arg VERSION="$$(git describe --always --dirty)" -t siaga-geo-processor:$(IMAGE_TAG) .
+	docker buildx build -f deploy/images/go/Dockerfile --target realtime-gateway --load \
+	  --build-arg SERVICE=realtime-gateway --build-arg BINARIES="$(REALTIME_BINARIES)" \
+	  --build-arg VERSION="$$(git describe --always --dirty)" -t siaga-realtime-gateway:$(IMAGE_TAG) .
 	docker buildx build -f deploy/images/node/Dockerfile --target core-api --load \
 	  --build-arg VERSION="$$(git describe --always --dirty)" -t siaga-core-api:$(IMAGE_TAG) .
-	@docker image ls --format '{{.Repository}}:{{.Tag}}  {{.Size}}' | grep -E '^siaga-(ingest|geo-processor|core-api):$(IMAGE_TAG) '
+	@docker image ls --format '{{.Repository}}:{{.Tag}}  {{.Size}}' | grep -E '^siaga-(ingest|geo-processor|realtime-gateway|core-api):$(IMAGE_TAG) '
 
 images-smoke: images ## Uji asap image: binary jalan, core-api menjawab health check, user nonroot, folder migrasi lengkap
-	scripts/image-smoke.sh --ingest siaga-ingest:$(IMAGE_TAG) --geo siaga-geo-processor:$(IMAGE_TAG) --core siaga-core-api:$(IMAGE_TAG)
+	scripts/image-smoke.sh --ingest siaga-ingest:$(IMAGE_TAG) --geo siaga-geo-processor:$(IMAGE_TAG) --core siaga-core-api:$(IMAGE_TAG) \
+	  --realtime siaga-realtime-gateway:$(IMAGE_TAG)
 
 k8s-check: secrets-check otelcol-check ## Render overlay Kubernetes lokal dan prod lalu validasi skemanya (kubeconform)
 	@test -f deploy/k8s/prod/secrets.enc.yaml || { echo "deploy/k8s/prod/secrets.enc.yaml belum ada: jalankan make secrets-prod"; exit 1; }

@@ -2,19 +2,20 @@
 # Uji asap image layanan: setiap binary Go bisa dijalankan di image distroless,
 # core-api menjawab health check tanpa jaringan, user bukan root, dan folder
 # migrasi ikut di image geo-processor.
-# Pemakaian: scripts/image-smoke.sh [--ingest <image>] [--geo <image>] [--core <image>]
+# Pemakaian: scripts/image-smoke.sh [--ingest <image>] [--geo <image>] [--core <image>] [--realtime <image>]
 # (minimal satu; job CI menguji tiap layanan di job matrix sendiri).
 set -euo pipefail
-ingest="" geo="" core=""
+ingest="" geo="" core="" realtime=""
 while (($#)); do
   case "$1" in
     --ingest) ingest="${2:?}"; shift 2 ;;
     --geo) geo="${2:?}"; shift 2 ;;
     --core) core="${2:?}"; shift 2 ;;
+    --realtime) realtime="${2:?}"; shift 2 ;;
     *) echo "argumen tidak dikenal: $1" >&2; exit 2 ;;
   esac
 done
-[[ -n "$ingest$geo$core" ]] || { echo "pemakaian: $0 [--ingest <image>] [--geo <image>] [--core <image>]" >&2; exit 2; }
+[[ -n "$ingest$geo$core$realtime" ]] || { echo "pemakaian: $0 [--ingest <image>] [--geo <image>] [--core <image>] [--realtime <image>]" >&2; exit 2; }
 fail=0
 
 # expect <deskripsi> <pola keluaran> <image> <entrypoint> [argumen...]
@@ -45,6 +46,23 @@ if [[ -n "$geo" ]]; then
   expect "goose -version"            'v3\.[0-9]+'   "$geo"    /usr/local/bin/goose -version
 fi
 
+if [[ -n "$realtime" ]]; then
+  # Tanpa NATS: proses tetap hidup dan berhenti bersih saat SIGTERM.
+  cid=$(docker run -d --network none --read-only "$realtime")
+  sleep 2
+  docker stop -t 15 "$cid" >/dev/null
+  code=$(docker inspect -f '{{.State.ExitCode}}' "$cid")
+  logs=$(docker logs "$cid" 2>&1)
+  if [[ "$code" == 0 ]] && grep -q "realtime-gateway berhenti" <<<"$logs"; then
+    echo "ok    realtime-gateway hidup tanpa NATS dan berhenti bersih"
+  else
+    echo "GAGAL realtime-gateway: kode keluar $code" >&2
+    tail -20 <<<"$logs" >&2
+    fail=1
+  fi
+  docker rm -f "$cid" >/dev/null
+fi
+
 if [[ -n "$core" ]]; then
   expect "core-api tanpa env"        'DATABASE_URL' "$core"   /nodejs/bin/node dist/main.js
   # Tanpa jaringan dan database: proses tetap hidup (healthz 200) tetapi belum
@@ -71,7 +89,7 @@ if [[ -n "$core" ]]; then
   docker rm -f "$cid" >/dev/null
 fi
 
-for image in $ingest $geo $core; do
+for image in $ingest $geo $core $realtime; do
   user=$(docker image inspect -f '{{.Config.User}}' "$image")
   if [[ "$user" == "65532:65532" ]]; then
     echo "ok    user $user ($image)"

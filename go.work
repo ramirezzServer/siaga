@@ -7,6 +7,7 @@ use (
 	./libs/go/platform
 	./services/geo-processor
 	./services/ingest
+	./services/realtime-gateway
 )
 
 // Modul genproto lama (2020) masih berisi googleapis/rpc dan bentrok dengan

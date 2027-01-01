@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# Image layanan Go SIAGA (ingest, geo-processor). Satu Dockerfile untuk semua
+# Image layanan Go SIAGA (ingest, geo-processor, realtime-gateway). Satu Dockerfile untuk semua
 # layanan; layanan dan binary dipilih lewat build arg. Lihat docs/adr/0016.
 #
 #   docker buildx build -f deploy/images/go/Dockerfile --target ingest \
@@ -73,3 +73,8 @@ FROM runtime AS geo-processor
 LABEL org.opencontainers.image.title="siaga-geo-processor" \
       org.opencontainers.image.description="SIAGA geo-processor: kejadian bahaya, deret waktu, migrasi (goose), dan import wilayah"
 ENTRYPOINT ["/usr/local/bin/geo-processor"]
+
+FROM runtime AS realtime-gateway
+LABEL org.opencontainers.image.title="siaga-realtime-gateway" \
+      org.opencontainers.image.description="SIAGA realtime-gateway: siaran perubahan kejadian bahaya lewat WebSocket dan SSE"
+ENTRYPOINT ["/usr/local/bin/realtime-gateway"]
