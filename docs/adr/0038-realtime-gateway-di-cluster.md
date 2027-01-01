@@ -19,7 +19,7 @@ Irisan 2c-1 (ADR 0037) membuat layanannya. Irisan 2c-2 membawanya ke cluster den
 
 ## Konsekuensi
 
-- Terukur di workspace asisten (2 inti; k6, Traefik 3.6.7, gateway, dan NATS 2.12.3 di mesin yang sama): 5.000 koneksi, 0 galat, 0 reset; siap p95 420 ms; 30 kejadian sampai ke semua klien (150.000 pesan), p95 229 ms dari terbit sampai diterima; 1.000 klien menyambung ulang tanpa kehilangan. Memori gateway 327 MiB, **Traefik 705 MiB**. Angka di cluster dicatat di HANDOFF setelah `cek-2c-2.sh`.
+- Terukur di workspace asisten (2 inti; k6, Traefik 3.6.7, gateway, dan NATS 2.12.3 di mesin yang sama): 5.000 koneksi, 0 galat, 0 reset; siap p95 420 ms; 30 kejadian sampai ke semua klien (150.000 pesan), p95 229 ms dari terbit sampai diterima; 1.000 klien menyambung ulang tanpa kehilangan. Memori gateway 327 MiB, **Traefik 705 MiB**. Di cluster k3d (WSL, `1d78e9a`): 5.000 koneksi, 0 galat, siaran p95 208 ms, gateway 336 MiB, Traefik 836 MiB.
 - Traefik memakai lebih banyak memori daripada gateway (±140 KiB per koneksi). Pada 5.000 koneksi node Fase 2 naik dari ±2,5 GiB menjadi ±3,5 GiB, jadi VM 4 GB tipis untuk beban puncak. Diperhitungkan saat memilih VM di 2h.
 - SSE lewat Traefik bertahan melewati `readTimeout` bawaan 60 detik (diuji 100 detik, heartbeat tiap 25 detik sampai tepat waktu).
 - Kejadian uji tinggal di stream `HAZARD` cluster lokal sampai 30 hari dan ikut terkirim ulang dalam 72 jam; klien mengabaikannya karena ID-nya tidak dikenal.

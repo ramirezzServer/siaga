@@ -2,7 +2,7 @@
 
 Dokumen ini adalah titik lanjut untuk sesi kerja berikutnya, termasuk chat baru dengan asisten AI. Perbarui setiap akhir sesi.
 
-## Status: Fase 2, irisan 2c-2 (realtime-gateway di cluster, ADR 0038); 2c-1 selesai; berikutnya 2d (desain UI)
+## Status: Fase 2, irisan 2d (desain UI, ADR 0039); 2c selesai; berikutnya 2e (web fondasi)
 
 Fase 0 sampai 1e-3c-3 ter-commit dan terverifikasi, termasuk fix dokumen CAP basi (ADR 0028), lalu gerbang 1f: **1f-1** demo Fase 1 (12 jam Compose lite, lulus) dan **1f-2** profil full k3d dari kondisi bersih (semua pod Ready, pipa data jalan di cluster, pemakaian RAM terukur). Rencana Fase 2 ada di dokumen proyek "SIAGA — Rencana Fase 2" (irisan 2a–2h, ADR 0029 untuk core-api publik read-only). Replay penuh arsip CAP menemukan dokumen basi (file CAP belum ditimpa saat entri RSS baru muncul) yang membuat Poller menerbitkan ulang pesan lama dan melewatkan pesan baru; dua peringatan Jawa Barat (27 Sep, 20 Okt) hilang karenanya. Fase 1e dipecah: **1e-1** arsip Garage + replay, **1e-2a** OpenTelemetry + dashboard, **1e-2b** deploy (**1e-2b-1** image + CI + manifest, **1e-2b-2** Garage dan Collector di cluster, SOPS, default deny, **1e-2b-3** retensi dan backup arsip), **1e-3** backfill + kalibrasi. 1e-3 dipecah lagi: **1e-3a** pengisian ulang OpenAQ, replay prakiraan BMKG + OpenAQ, peta pemeriksaan titik sungai, **1e-3b** reanalisis GloFAS → ambang banjir → `hazard.flood.*` (**1e-3b-1** pemilihan sel dari reanalisis; **1e-3b-2a** alat ambang banjir dan ambang indeks hujan 7 sub-DAS; **1e-3b-2b** konektor hujan sub-DAS, ambang di geo-processor, `hazard.flood.*`), **1e-3c** dipecah (ADR 0023): **1e-3c-1a** arsip FIRMS dan laporan kalibrasi titik api, **1e-3c-1b** saringan dan aturan terpilih, `hazard.fire.*`, **1e-3c-2** set berlabel T4 dan radius dirasakan (ADR 0024: **1e-3c-2a** alat dan set berlabel T4 dari ISC Bulletin; **1e-3c-2c** keputusan ambang, ADR 0025; **1e-3c-2b** radius dirasakan, ADR 0026), **1e-3c-3** replay CAP.
 
@@ -10,7 +10,28 @@ Irisan 2a dipecah: **2a-1** kontrak dan core-api baca publik (selesai, `0d4d20e`
 
 Irisan 2b dipecah: **2b-1** fungsi tile, Martin di Compose, keputusan basemap (di-push `28503b0`, CI hijau, `make tiles-smoke` lulus di WSL), **2b-2** Martin di cluster (manifest, NetworkPolicy, Ingress `tiles.siaga.localhost`, metrik ke Collector dan dashboard, uji beban k6; di-push `ce12203`, CI hijau, terverifikasi di cluster 21 Des), ditambah `ingest -streams` untuk cluster tanpa ingest.
 
-Irisan 2c dipecah: **2c-1** layanan, protokol, dan test (di-push `9ed4fac`, CI hijau, jalan di WSL 1 Jan), **2c-2** gateway di cluster (manifest, NetworkPolicy, Ingress `rt.siaga.localhost`, Tilt, baris dashboard, uji beban k6 5.000 koneksi; irisan ini).
+Irisan 2c dipecah: **2c-1** layanan, protokol, dan test (di-push `9ed4fac`, CI hijau, jalan di WSL 1 Jan), **2c-2** gateway di cluster (manifest, NetworkPolicy, Ingress `rt.siaga.localhost`, Tilt, baris dashboard, uji beban k6 5.000 koneksi; di-push `1d78e9a`, terverifikasi di cluster 1 Jan).
+
+### Fase 2d: desain UI
+
+Keputusan lengkap di ADR 0039. Jalankan dengan `make web`, lalu buka http://localhost:3100.
+
+| Bagian   | Isi                                                                                                                                                    |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Token    | `packages/ui/src/token.ts` (warna siang/malam, lapisan peta, tingkat, huruf, gerak) → `token.css`; tanda tingkat, ikon bahaya, `KartuPeringatan`       |
+| Relief   | `apps/web/src/relief`: adegan three.js, shader, kamera, kendali sentuh/tetikus/papan ketik; aset dari `scripts/bangun-relief.py`                       |
+| Halaman  | `/` (landing dengan cerita gempa, sungai, hujan), `/peta` (peta komando, garis waktu 72 jam, cek kelurahan), `/kejadian/[kunci]`, `/kit` (acuan token) |
+| Data     | `apps/web/src/contoh`: gempa asli BMKG/USGS, sisanya contoh bertanda; bentuknya `HazardDetail`                                                         |
+| Cadangan | Tanpa WebGL2: peta SVG dan daftar; `prefers-reduced-motion`: tanpa animasi                                                                             |
+
+Terverifikasi di workspace asisten: lint, tipe, 27 unit test baru, `next build`, axe-core (WCAG 2.2 AA) di lima halaman pada 1440 dan 390 piksel, dan tangkapan layar. Satu temuan axe dibiarkan: penanda yang bertumpuk di peta layar sempit bisa tertutup sebagian; kejadian yang sama selalu ada di daftar. Workspace hanya punya WebGL perangkat lunak, jadi **laju bingkai di GPU sungguhan belum diukur**.
+
+Untuk 2e:
+
+- Ganti `src/contoh` dengan core-api dan langganan realtime-gateway; `REALTIME_ORIGINS` di `make realtime` perlu `http://localhost:3100`.
+- MapLibre untuk zoom kelurahan, dibuka dari peta relief.
+- next-intl id/en; teks antarmuka masih tertulis di komponen.
+- Peta SVG tanpa WebGL belum menampilkan penanda kejadian.
 
 ### Fase 2c-2: realtime-gateway di cluster
 
@@ -40,7 +61,7 @@ Impor ulang dashboard (Overwrite) setelahnya. Paket GHCR `siaga-realtime-gateway
 
 CI hijau. Jalan masuk, asal halaman, rollout (koneksi lama ditutup, posisi berlaku di pod baru), dan NetworkPolicy lulus semua. k6 5.000 koneksi: 0 galat, 0 reset, 30 kejadian sampai ke semua klien, 1.000 klien menyambung ulang tanpa kehilangan, siap p95 85 ms. Memori saat 5.000 koneksi: gateway 336 MiB, Traefik 836 MiB, semua pod 1.773 MiB, node k3d 2.770 MiB.
 
-Satu ambang gagal, siaran p95 1,24 dtk, karena salah ukur: nats CLI 0.5 mengisi `{{.UnixNano}}` sebelum jeda `--sleep`, jadi kejadian uji sudah berumur 1 detik saat terbit (CLI 0.3.1 yang dipakai di workspace asisten tidak). `scripts/realtime-load.sh` kini menjalankan satu proses per kejadian; latensinya diukur ulang dengan `make realtime-load`.
+Satu ambang gagal, siaran p95 1,24 dtk, karena salah ukur: nats CLI 0.5 mengisi `{{.UnixNano}}` sebelum jeda `--sleep`, jadi kejadian uji sudah berumur 1 detik saat terbit (CLI 0.3.1 yang dipakai di workspace asisten tidak). `scripts/realtime-load.sh` kini menjalankan satu proses per kejadian; latensinya diukur ulang dengan `make realtime-load` (`1d78e9a`): semua ambang lulus, 5.000 koneksi 0 galat, siaran p95 **208 ms** (median 90, maksimum 378), siap p95 672 ms.
 
 Push image dari Tilt gagal dengan `error getting credentials` bila Docker Desktop menulis ulang `credsStore` di `~/.docker/config.json`; buang baris itu lalu picu ulang resource-nya.
 
