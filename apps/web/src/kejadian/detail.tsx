@@ -4,8 +4,17 @@ import { KartuPeringatan, TandaTingkat, tingkat as tokenTingkat, type Tingkat } 
 import { motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 
+import { useTerdampak } from "@/data/terdampak";
 import { ratakan } from "@/lib/cari";
-import { daftarTerdampak, langkah, panduan, type Kejadian } from "@/lib/kejadian";
+import {
+  ambangBanjir,
+  areaCuaca,
+  langkah,
+  nilaiBanjir,
+  panduan,
+  satuanBanjir,
+  type Kejadian,
+} from "@/lib/kejadian";
 import { Kepala } from "@/lib/kepala";
 import { Tautan } from "@/lib/tautan";
 import { angka, desimal, hari, jam, tanggal } from "@/lib/waktu";
@@ -19,7 +28,7 @@ import { pasangKendali } from "@/relief/kendali";
 const namaSumber: Record<Kejadian["primary_source"], string> = {
   bmkg: "BMKG",
   usgs: "USGS",
-  openmeteo: "Open-Meteo, model GloFAS v4",
+  openmeteo: "Open-Meteo",
   openaq: "OpenAQ",
   firms: "NASA FIRMS",
   drill: "Latihan",
@@ -48,9 +57,9 @@ export function DetailKejadian({ kejadian: k }: { kejadian: Kejadian }) {
 
   useEffect(() => {
     if (!adegan) return;
-    const r = k.quake ? k.quake.felt_radius_km / KM_PER_PX : k.garis ? 120 : 70;
+    const r = k.quake ? k.quake.felt_radius_km / KM_PER_PX : k.kind === "weather" ? 120 : 70;
     const gempa = k.quake ? { x: k.x, y: k.y, radius: r, tingkat: k.level } : undefined;
-    adegan.setCuaca(k.garis ? [{ id: k.kunci, garis: k.garis, tingkat: k.level }] : []);
+    adegan.setCuaca(areaCuaca(k));
     adegan.setTampilCuaca(true, 0);
     adegan.setSungai(k.flood?.river ? { [k.flood.river]: k.level } : {}, true);
     adegan.setRadius(gempa ? [gempa] : []);
@@ -108,6 +117,7 @@ export function DetailKejadian({ kejadian: k }: { kejadian: Kejadian }) {
           </svg>
           Kembali ke peta
         </Tautan>
+        {k.drill && <p className="tanda-latihan">LATIHAN, bukan kejadian sungguhan</p>}
         <h1>{k.title}</h1>
         <KartuPeringatan
           tingkat={k.level}
@@ -124,6 +134,18 @@ export function DetailKejadian({ kejadian: k }: { kejadian: Kejadian }) {
               }
             : {})}
         />
+        {k.status !== "active" && !k.contoh && (
+          <p className="catatan-contoh">
+            {k.status === "retracted"
+              ? "Kejadian ini sudah ditarik oleh sumbernya."
+              : k.status === "merged"
+                ? "Laporan ini digabung ke kejadian lain."
+                : "Kejadian ini sudah berakhir."}{" "}
+            {k.merged_into && (
+              <Tautan href={`/kejadian/${k.merged_into}`}>Buka kejadian gabungannya</Tautan>
+            )}
+          </p>
+        )}
         {k.contoh && (
           <p className="catatan-contoh">
             Kejadian ini contoh untuk tahap desain. Angka dan waktunya bukan data nyata.
@@ -153,7 +175,7 @@ export function DetailKejadian({ kejadian: k }: { kejadian: Kejadian }) {
             ) : (
               namaSumber[k.primary_source]
             )}
-            .{k.quake && ` Wilayah yang melaporkan: ${k.quake.felt_description}.`}
+            .{k.quake?.felt_description && ` Wilayah yang melaporkan: ${k.quake.felt_description}.`}
           </p>
           <p>
             SIAGA bukan layanan resmi. Ikuti arahan BMKG, BNPB, dan BPBD setempat. Darurat:{" "}
@@ -168,7 +190,7 @@ export function DetailKejadian({ kejadian: k }: { kejadian: Kejadian }) {
 /** Irisan tanah: kedalaman pusat gempa dan seberapa jauh getarannya terasa, dengan skala sama. */
 function PenampangGempa({ k }: { k: Kejadian }) {
   const q = k.quake;
-  if (!q) return null;
+  if (!q || q.felt_radius_km <= 0) return null;
   const L = 600;
   const skala = (L / 2 - 30) / q.felt_radius_km;
   const R = Math.hypot(q.felt_radius_km, q.depth_km) * skala;
@@ -237,9 +259,14 @@ function PenampangGempa({ k }: { k: Kejadian }) {
 
 function GrafikDebit({ k }: { k: Kejadian }) {
   const f = k.flood;
-  const a = f?.thresholds[0];
-  if (!f || !a) return null;
-  const maks = Math.max(a.bahaya, ...f.days.map((d) => d.discharge_p75_m3s ?? 0)) * 1.06;
+  const a = f && ambangBanjir(f);
+  if (!f || !a || f.days.length === 0) return null;
+  const debit = f.indicator === "discharge";
+  const maks =
+    Math.max(
+      a.bahaya,
+      ...f.days.map((d) => Math.max(nilaiBanjir(f, d), d.discharge_p75_m3s ?? 0)),
+    ) * 1.06;
   const pct = (q: number) => `${(q / maks) * 100}%`;
   const ambang: [Tingkat, number][] = [
     [2, a.waspada],
@@ -250,7 +277,7 @@ function GrafikDebit({ k }: { k: Kejadian }) {
   return (
     <section>
       <h2>
-        Debit {f.river} di {f.site_name}
+        {debit ? `Debit ${f.river ?? "sungai"} di ${f.site_name}` : `Hujan di ${f.site_name}`}
       </h2>
       <p>
         Puncaknya diperkirakan {hari(f.peak_date ?? k.occurred_at)}. Batang muda adalah prakiraan,
@@ -270,7 +297,7 @@ function GrafikDebit({ k }: { k: Kejadian }) {
           ))}
           <ol>
             {f.days.map((d, i) => {
-              const q = d.discharge_m3s ?? 0;
+              const q = nilaiBanjir(f, d);
               return (
                 <li key={d.date}>
                   <motion.div
@@ -301,7 +328,9 @@ function GrafikDebit({ k }: { k: Kejadian }) {
           ))}
         </ol>
         <figcaption>
-          Meter kubik per detik, dari model GloFAS. Ini perkiraan model, bukan pengukuran di sungai.
+          {debit
+            ? "Meter kubik per detik, dari model GloFAS. Ini perkiraan model, bukan pengukuran di sungai."
+            : `Hujan 24 jam dalam ${satuanBanjir[f.unit]}, dari model ECMWF. Ini indikasi potensi banjir, bukan pengukuran.`}
         </figcaption>
       </figure>
     </section>
@@ -311,35 +340,30 @@ function GrafikDebit({ k }: { k: Kejadian }) {
 const AWAL = 8;
 
 function DaftarKelurahan({ k }: { k: Kejadian }) {
-  const { wilayah } = usePanggung();
   const [tampil, setTampil] = useState(AWAL);
   const [saring, setSaring] = useState("");
-  const semua = useMemo(
-    () => (wilayah ? daftarTerdampak(k, wilayah.kelurahan, wilayah.sungai) : undefined),
-    [k, wilayah],
-  );
+  const { daftar, jumlah, resmi, gagal } = useTerdampak(k);
   const cocok = useMemo(() => {
     const kata = ratakan(saring);
-    if (!semua || kata === "") return semua ?? [];
-    return semua.filter(({ kelurahan: x }) =>
+    if (!daftar || kata === "") return daftar ?? [];
+    return daftar.filter((x) =>
       ` ${ratakan(`${x.nama} ${x.kecamatan} ${x.kabupaten}`)}`.includes(` ${kata}`),
     );
-  }, [semua, saring]);
-  if (semua?.length === 0) return null;
+  }, [daftar, saring]);
+  if (jumlah === 0) return null;
   return (
     <section>
       <h2>Kelurahan yang mungkin terdampak</h2>
       <p>
-        {semua ? (
-          <>
-            {angka(semua.length)} kelurahan dan desa, dari yang terdekat. Ini estimasi, dihitung
-            dari titik tengah wilayahnya.
-          </>
-        ) : (
-          "Menghitung dari 5.957 kelurahan dan desa."
-        )}
+        {gagal
+          ? "Daftarnya belum bisa dimuat. Muat ulang halaman untuk mencoba lagi."
+          : jumlah === undefined
+            ? "Memuat daftar kelurahan dan desa."
+            : `${angka(jumlah)} kelurahan dan desa. Ini estimasi, ${
+                resmi ? "dihitung dari batas wilayahnya" : "dihitung dari titik tengah wilayahnya"
+              }.`}
       </p>
-      {semua && semua.length > AWAL && (
+      {daftar && daftar.length > AWAL && (
         <input
           type="search"
           className="saring"
@@ -352,16 +376,16 @@ function DaftarKelurahan({ k }: { k: Kejadian }) {
           }}
         />
       )}
-      {semua && cocok.length === 0 && (
+      {daftar && daftar.length > 0 && cocok.length === 0 && (
         <p>Tidak ada yang cocok. Tempat itu mungkin di luar jangkauan kejadian ini.</p>
       )}
       <ol className="kelurahan">
-        {cocok.slice(0, tampil).map(({ kelurahan: x, km }) => (
-          <li key={`${x.kodeKecamatan}${x.nama}${x.x}`}>
+        {cocok.slice(0, tampil).map((x) => (
+          <li key={x.kunci}>
             <span>
               <strong>{x.nama}</strong> {x.kecamatan}, {x.kabupaten}
             </span>
-            <span>{km < 10 ? desimal(km) : angka(Math.round(km))} km</span>
+            <span>{x.ukuran}</span>
           </li>
         ))}
       </ol>

@@ -12,13 +12,14 @@ import {
 } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { cianjur, sumber, terkini } from "@/contoh/skenario";
+import { cianjur, terkini } from "@/contoh/skenario";
+import { useData } from "@/data/penyedia";
 import { CariKelurahan } from "@/lib/cari-kelurahan";
-import { aktifPada, daftarTerdampak } from "@/lib/kejadian";
+import { aktifPada, areaCuaca, daftarTerdampak } from "@/lib/kejadian";
 import { Kepala } from "@/lib/kepala";
 import { useLokasi } from "@/lib/lokasi";
 import { Tautan, usePergi } from "@/lib/tautan";
-import { angka, lalu, tanggal } from "@/lib/waktu";
+import { angka, jam, lalu, tanggal } from "@/lib/waktu";
 import { LabelPeta } from "@/panggung/label";
 import { usePanggung } from "@/panggung/panggung";
 import { Penanda } from "@/panggung/penanda";
@@ -29,9 +30,6 @@ import { TepiAwan } from "./tepi-awan";
 import { Tirai } from "./tirai";
 import { PitaTingkat } from "./pita-tingkat";
 
-const aktif = terkini.kejadian
-  .filter((k) => aktifPada(k, terkini.selesai))
-  .sort((a, b) => b.level - a.level);
 const gempa = cianjur.kejadian[0];
 const hujan = terkini.kejadian.find((k) => k.kunci === "hujan-bandung-selatan");
 
@@ -70,6 +68,15 @@ export function Landing() {
   const { setLokasi } = useLokasi();
   const pergi = usePergi();
   const [bab, setBab] = useState<Bab>("awal");
+  const { keadaan, skenario, sumber } = useData();
+  const kini = skenario[0];
+  const aktif = useMemo(
+    () =>
+      kini.kejadian
+        .filter((k) => aktifPada(k, kini.selesai))
+        .sort((a, b) => b.level - a.level || b.occurred_at.localeCompare(a.occurred_at)),
+    [kini],
+  );
   usePanggungLanding(bab);
 
   // Status sungai dan cuaca untuk pembuka.
@@ -78,20 +85,20 @@ export function Landing() {
     const sungai = Object.fromEntries(
       (bab === "sungai"
         ? [["Citarum", 3]]
-        : aktif.filter((k) => k.flood).map((k) => [k.flood?.river, k.level])) as [
-        string,
-        Tingkat,
-      ][],
+        : aktif
+            .filter((k) => k.flood?.river)
+            .sort((a, b) => a.level - b.level)
+            .map((k) => [k.flood?.river, k.level])) as [string, Tingkat][],
     );
     adegan.setSungai(sungai, bab !== "gempa");
-    const adaHujan = (bab === "awal" || bab === "hujan") && hujan?.garis;
+    // Cerita hujan memakai contoh; pembuka menggambar peringatan yang sedang berlaku.
     adegan.setCuaca(
-      adaHujan ? [{ id: hujan.kunci, garis: hujan.garis ?? [], tingkat: hujan.level }] : [],
+      bab === "hujan" && hujan ? areaCuaca(hujan) : bab === "awal" ? aktif.flatMap(areaCuaca) : [],
     );
     adegan.setTampilCuaca(true, bab === "hujan" ? 1 : bab === "awal" ? 0.96 : 0);
     adegan.setRadius([]);
     if (bab !== "gempa") adegan.setGempa(undefined, false);
-  }, [adegan, bab]);
+  }, [adegan, bab, aktif]);
 
   useEffect(
     () => () => {
@@ -135,9 +142,14 @@ export function Landing() {
               pergi("/peta");
             }}
           />
-          <p className="catatan-contoh">
-            Pratinjau desain. Gempa memakai data BMKG {tanggal(terkini.selesai)}; cuaca, banjir, dan
-            titik api adalah contoh.
+          <p className="catatan-contoh" role="status">
+            {keadaan === "contoh"
+              ? `Server SIAGA sedang tidak terjangkau, jadi ini contoh. Gempa memakai data BMKG ${tanggal(terkini.selesai)}; cuaca, banjir, dan titik api dibuat-buat.`
+              : keadaan === "memuat"
+                ? "Memuat data terbaru."
+                : aktif.length === 0
+                  ? `Tidak ada kejadian aktif. Diperiksa pukul ${jam(kini.selesai)}.`
+                  : `Data langsung, pukul ${jam(kini.selesai)}.`}
           </p>
         </Babak>
 
@@ -197,7 +209,9 @@ export function Landing() {
                 <span>{s.isi}</span>
                 <span className="sumber-umur">
                   {s.keadaan === "tepat" ? "" : "Terlambat, "}
-                  {lalu(terkini.selesai - s.menit * 60_000, terkini.selesai)}
+                  {s.menit === undefined
+                    ? "belum pernah diterima"
+                    : lalu(kini.selesai - s.menit * 60_000, kini.selesai)}
                 </span>
               </li>
             ))}

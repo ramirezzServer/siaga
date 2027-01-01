@@ -2,7 +2,7 @@
 
 Dokumen ini adalah titik lanjut untuk sesi kerja berikutnya, termasuk chat baru dengan asisten AI. Perbarui setiap akhir sesi.
 
-## Status: Fase 2, irisan 2e-1 (peta nyata, ADR 0040); 2d selesai; berikutnya 2e-2 (web tersambung data)
+## Status: Fase 2, irisan 2e-2 (web tersambung data, ADR 0042); berikutnya 2e-3 (next-intl, batas kelurahan), lalu 2f
 
 Fase 0 sampai 1e-3c-3 ter-commit dan terverifikasi, termasuk fix dokumen CAP basi (ADR 0028), lalu gerbang 1f: **1f-1** demo Fase 1 (12 jam Compose lite, lulus) dan **1f-2** profil full k3d dari kondisi bersih (semua pod Ready, pipa data jalan di cluster, pemakaian RAM terukur). Rencana Fase 2 ada di dokumen proyek "SIAGA — Rencana Fase 2" (irisan 2a–2h, ADR 0029 untuk core-api publik read-only). Replay penuh arsip CAP menemukan dokumen basi (file CAP belum ditimpa saat entri RSS baru muncul) yang membuat Poller menerbitkan ulang pesan lama dan melewatkan pesan baru; dua peringatan Jawa Barat (27 Sep, 20 Okt) hilang karenanya. Fase 1e dipecah: **1e-1** arsip Garage + replay, **1e-2a** OpenTelemetry + dashboard, **1e-2b** deploy (**1e-2b-1** image + CI + manifest, **1e-2b-2** Garage dan Collector di cluster, SOPS, default deny, **1e-2b-3** retensi dan backup arsip), **1e-3** backfill + kalibrasi. 1e-3 dipecah lagi: **1e-3a** pengisian ulang OpenAQ, replay prakiraan BMKG + OpenAQ, peta pemeriksaan titik sungai, **1e-3b** reanalisis GloFAS → ambang banjir → `hazard.flood.*` (**1e-3b-1** pemilihan sel dari reanalisis; **1e-3b-2a** alat ambang banjir dan ambang indeks hujan 7 sub-DAS; **1e-3b-2b** konektor hujan sub-DAS, ambang di geo-processor, `hazard.flood.*`), **1e-3c** dipecah (ADR 0023): **1e-3c-1a** arsip FIRMS dan laporan kalibrasi titik api, **1e-3c-1b** saringan dan aturan terpilih, `hazard.fire.*`, **1e-3c-2** set berlabel T4 dan radius dirasakan (ADR 0024: **1e-3c-2a** alat dan set berlabel T4 dari ISC Bulletin; **1e-3c-2c** keputusan ambang, ADR 0025; **1e-3c-2b** radius dirasakan, ADR 0026), **1e-3c-3** replay CAP.
 
@@ -11,6 +11,25 @@ Irisan 2a dipecah: **2a-1** kontrak dan core-api baca publik (selesai, `0d4d20e`
 Irisan 2b dipecah: **2b-1** fungsi tile, Martin di Compose, keputusan basemap (di-push `28503b0`, CI hijau, `make tiles-smoke` lulus di WSL), **2b-2** Martin di cluster (manifest, NetworkPolicy, Ingress `tiles.siaga.localhost`, metrik ke Collector dan dashboard, uji beban k6; di-push `ce12203`, CI hijau, terverifikasi di cluster 21 Des), ditambah `ingest -streams` untuk cluster tanpa ingest.
 
 Irisan 2c dipecah: **2c-1** layanan, protokol, dan test (di-push `9ed4fac`, CI hijau, jalan di WSL 1 Jan), **2c-2** gateway di cluster (manifest, NetworkPolicy, Ingress `rt.siaga.localhost`, Tilt, baris dashboard, uji beban k6 5.000 koneksi; di-push `1d78e9a`, terverifikasi di cluster 1 Jan).
+
+### Fase 2e-2: web tersambung data
+
+Keputusan lengkap di ADR 0042. Urutan menjalankan: `make up`, `make geo`, `make core`, `make realtime`, `make web`. Tanpa `make core`, web menampilkan data contoh dan mengatakannya.
+
+| Bagian    | Isi                                                                                          |
+| --------- | -------------------------------------------------------------------------------------------- |
+| Penyedia  | `apps/web/src/data/penyedia.tsx`: keadaan, pengambilan berkala, rincian bertahap             |
+| Siaran    | `data/siaran.ts`: WebSocket, cadangan SSE, sambung ulang dari `eventId` terakhir             |
+| Terdampak | `data/terdampak.ts`: daftar kelurahan dari core-api                                          |
+| Halaman   | `/kejadian/{id}` dirender server; `make core` dan `make realtime` kini mengizinkan port 3100 |
+
+Terverifikasi di workspace asisten dengan **server tiruan** sesuai kontrak (feed, rincian, siaran kejadian baru, core-api mati, layar 390 piksel). **Belum diuji dengan core-api dan gateway sungguhan.**
+
+Untuk 2e-3: next-intl id/en; batas kelurahan untuk nama di bawah kursor; penanda di peta SVG tanpa WebGL.
+
+### Fase 2e-1b: bangunan, pohon, dan kelancaran
+
+Keputusan dan angka terukur di ADR 0041. `apps/web/src/kota/ubin.ts` (bentuk, fungsi murni), `pekerja.ts` (pekerja web), `bangunan.ts` (lapisan WebGL2). Tampilan dan laju bingkai diperiksa dengan data nyata di Chrome pemilik, lewat peta terpisah; aplikasi utuhnya baru diuji dengan ubin sintetis.
 
 ### Fase 2e-1: peta nyata
 
@@ -28,8 +47,6 @@ Terverifikasi di workspace asisten (WebGL perangkat lunak, ubin sintetis): relie
 
 Perbaikan ikutan: mencari kelurahan di `/peta` dulu ditimpa penerbangan "lokasi dari beranda" setengah detik kemudian, dan roda tetikus di atas penanda tidak memperbesar peta.
 
-2e-2: hal yang tersisa di daftar "Untuk 2e" di bawah, ditambah batas kelurahan untuk nama di bawah kursor.
-
 ### Fase 2d: desain UI
 
 Keputusan lengkap di ADR 0039. Jalankan dengan `make web`, lalu buka http://localhost:3100.
@@ -46,7 +63,6 @@ Terverifikasi di workspace asisten: lint, tipe, 27 unit test baru, `next build`,
 
 Untuk 2e:
 
-- Ganti `src/contoh` dengan core-api dan langganan realtime-gateway; `REALTIME_ORIGINS` di `make realtime` perlu `http://localhost:3100`.
 - next-intl id/en; teks antarmuka masih tertulis di komponen.
 - Peta SVG tanpa WebGL belum menampilkan penanda kejadian.
 

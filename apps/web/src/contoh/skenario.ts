@@ -9,10 +9,11 @@ import { kePeta, KM_PER_PX } from "@/relief/geo";
  *
  * Gempa memakai parameter asli: dua gempa dirasakan Desember 2026 dari BMKG dan gempa
  * Cianjur 2022 dari BMKG dan USGS. Cuaca, banjir, dan titik api dibuat-buat
- * (`contoh: true`) dan selalu ditandai di antarmuka. Diganti data live di irisan 2e.
+ * (`contoh: true`) dan selalu ditandai di antarmuka. Dipakai hanya bila core-api tidak terjangkau,
+ * dan untuk cerita di beranda.
  */
 export interface Skenario {
-  readonly id: "terkini" | "cianjur-2022";
+  readonly id: "live" | "terkini" | "cianjur-2022";
   readonly nama: string;
   readonly mulai: number;
   readonly selesai: number;
@@ -71,7 +72,8 @@ function kejadian(
     flood: rincian.flood ?? null,
     fire: rincian.fire ?? null,
     ...kePeta(d.lat, d.lon),
-    ...(garis ? { garis } : {}),
+    lengkap: true,
+    ...(garis ? { cincin: [garis] } : {}),
   };
 }
 
@@ -372,7 +374,7 @@ const SEKARANG = Date.parse("2026-12-29T19:00:00Z");
 
 export const terkini: Skenario = {
   id: "terkini",
-  nama: "72 jam terakhir",
+  nama: "Contoh, 72 jam",
   mulai: SEKARANG - 72 * JAM,
   selesai: SEKARANG,
   kejadian: [

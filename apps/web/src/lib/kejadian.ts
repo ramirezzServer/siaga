@@ -10,8 +10,10 @@ export interface Kejadian extends HazardDetail, Titik {
   readonly kunci: string;
   /** Benar bila isinya dibuat untuk desain, bukan data dari sumber. */
   readonly contoh: boolean;
-  /** Area kejadian dalam koordinat peta [x, y, ...]. */
-  readonly garis?: readonly number[];
+  /** Rincian per jenis sudah diambil; feed hanya membawa ringkasannya. */
+  readonly lengkap: boolean;
+  /** Cincin luar area kejadian dalam koordinat peta [x, y, ...]; satu per poligon. */
+  readonly cincin?: readonly (readonly number[])[];
 }
 
 export interface Terdampak {
@@ -25,8 +27,14 @@ export function radiusDirasakanKm(magnitudo: number, kedalamanKm: number): numbe
   return r > kedalamanKm ? Math.sqrt(r * r - kedalamanKm * kedalamanKm) : 0;
 }
 
+/** Akhir kejadian: masa berlakunya habis, atau ditarik sumber lebih dulu. */
+export function akhirKejadian(k: Kejadian): number {
+  const habis = Date.parse(k.expires_at);
+  return k.ended_at ? Math.min(habis, Date.parse(k.ended_at)) : habis;
+}
+
 export function aktifPada(k: Kejadian, waktu: number): boolean {
-  return Date.parse(k.occurred_at) <= waktu && waktu < Date.parse(k.expires_at);
+  return Date.parse(k.occurred_at) <= waktu && waktu < akhirKejadian(k);
 }
 
 export function sudahTerjadi(k: Kejadian, waktu: number): boolean {
@@ -40,10 +48,12 @@ export function kmTerdampak(k: Kejadian, t: Titik, sungai: Sungai): number | und
     case "quake":
       return k.quake && km <= k.quake.felt_radius_km ? km : undefined;
     case "weather":
-      return k.garis && diDalam(t, k.garis) ? km : undefined;
+      return k.cincin?.some((c) => diDalam(t, c)) ? km : undefined;
     case "fire":
       return km <= 10 ? km : undefined;
     case "flood": {
+      // Indeks hujan mewakili satu sub-DAS, bukan satu titik; jangkauannya tidak ditebak.
+      if (k.flood?.indicator === "rainfall") return undefined;
       const garis = ruasDekat(k, sungai);
       const keSungai = garis ? jarakKeGarisKm(t, garis) : km;
       return keSungai <= 2 ? keSungai : undefined;
@@ -64,6 +74,22 @@ export function ruasDekat(k: Kejadian, sungai: Sungai): readonly number[] | unde
   }
   return hasil;
 }
+
+/** Area cuaca untuk digambar peta; satu kejadian bisa punya beberapa poligon. */
+export const areaCuaca = (k: Kejadian) =>
+  (k.cincin ?? []).map((garis, i) => ({ id: `${k.kunci}-${i}`, garis, tingkat: k.level }));
+
+/** Nilai penentu banjir hari itu: debit, atau hujan 24 jam untuk indeks sub-DAS. */
+export const nilaiBanjir = (
+  f: NonNullable<HazardDetail["flood"]>,
+  d: NonNullable<HazardDetail["flood"]>["days"][number],
+): number => (f.indicator === "discharge" ? d.discharge_m3s : d.rain_24h_mm) ?? 0;
+
+export const ambangBanjir = (f: NonNullable<HazardDetail["flood"]>) =>
+  f.thresholds.find((t) => t.window_hours === (f.indicator === "discharge" ? null : 24)) ??
+  f.thresholds[0];
+
+export const satuanBanjir = { "m3/s": "m³/dtk", mm: "mm" } as const;
 
 export function daftarTerdampak(
   k: Kejadian,

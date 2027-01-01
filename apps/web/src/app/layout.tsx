@@ -12,6 +12,7 @@ import "./kit/kit.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 
+import { PenyediaData } from "@/data/penyedia";
 import { PenyediaLokasi } from "@/lib/lokasi";
 import { Panggung } from "@/panggung/panggung";
 
@@ -32,7 +33,9 @@ export default function TataLetak({ children }: { children: ReactNode }) {
     <html lang="id">
       <body>
         <Panggung>
-          <PenyediaLokasi>{children}</PenyediaLokasi>
+          <PenyediaData>
+            <PenyediaLokasi>{children}</PenyediaLokasi>
+          </PenyediaData>
         </Panggung>
       </body>
     </html>

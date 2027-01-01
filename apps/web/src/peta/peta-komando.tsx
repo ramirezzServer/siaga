@@ -11,13 +11,18 @@ import {
 import { AnimatePresence, motion, useDragControls } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { skenario, sumber, terkini, type Skenario } from "@/contoh/skenario";
+import type { Skenario } from "@/contoh/skenario";
+import { useData } from "@/data/penyedia";
+import { useTerdampak } from "@/data/terdampak";
 import { CariKelurahan } from "@/lib/cari-kelurahan";
 import {
   aktifPada,
-  daftarTerdampak,
+  ambangBanjir,
+  areaCuaca,
   kmTerdampak,
   langkah,
+  nilaiBanjir,
+  satuanBanjir,
   sudahTerjadi,
   type Kejadian,
 } from "@/lib/kejadian";
@@ -64,6 +69,10 @@ function useLebar(): boolean {
   return lebar;
 }
 
+/** "Gempa, ..." di tengah kalimat; singkatan seperti "USGS" tidak berubah. */
+const awalKecil = (t: string) =>
+  /^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t;
+
 const terdekat = (semua: readonly Kelurahan[], t: Titik): Kelurahan | undefined => {
   let hasil: Kelurahan | undefined;
   let min = Infinity;
@@ -85,11 +94,15 @@ export function PetaKomando() {
   const { adegan, kanvas, wilayah, datar } = usePanggung();
   const { lokasi, setLokasi } = useLokasi();
   const lebar = useLebar();
-  const [sk, setSk] = useState<Skenario>(terkini);
+  const { keadaan, skenario, baru, lengkapi } = useData();
+  const [arsip, setArsip] = useState(false);
+  const sk: Skenario = skenario[arsip ? 1 : 0];
   const [waktu, setWaktu] = useState(sk.selesai);
   const [putar, setPutar] = useState(false);
   const [lapisan, setLapisan] = useState<ReadonlySet<JenisLapisan>>(() => new Set(semuaLapisan));
-  const [pilih, setPilih] = useState<Kejadian>();
+  const [kunciPilih, setKunciPilih] = useState<string>();
+  // Dicari ulang tiap data berubah, jadi panel ikut revisi terbaru.
+  const pilih = useMemo(() => sk.kejadian.find((k) => k.kunci === kunciPilih), [sk, kunciPilih]);
   const [sorot, setSorot] = useState<Kejadian>();
   const [singkap, setSingkap] = useState<Singkap>("intip");
   const [tunjuk, setTunjuk] = useState<{
@@ -117,6 +130,14 @@ export function PetaKomando() {
     [tampil, waktu],
   );
 
+  // Jarum yang ada di ujung garis waktu ikut maju bersama data live.
+  const ujung = useRef(sk.selesai);
+  useEffect(() => {
+    const lama = ujung.current;
+    ujung.current = sk.selesai;
+    setWaktu((w) => (w >= lama - 1000 || w < sk.mulai ? sk.selesai : w));
+  }, [sk.mulai, sk.selesai]);
+
   // --- Peta mengikuti keadaan halaman ---
   const lebarPanel = 392;
   useEffect(() => {
@@ -132,26 +153,28 @@ export function PetaKomando() {
   }, [adegan]);
 
   const kunciCuaca = aktif
-    .filter((k) => k.garis)
-    .map((k) => k.kunci)
+    .filter((k) => k.cincin)
+    .map((k) => `${k.kunci}.${k.revision}`)
     .join();
   useEffect(() => {
     if (!adegan) return;
-    const area = aktif.flatMap((k) =>
-      k.garis ? [{ id: k.kunci, garis: k.garis, tingkat: k.level }] : [],
-    );
+    const area = aktif.flatMap(areaCuaca);
     adegan.setCuaca(area);
     adegan.setTampilCuaca(true, 0);
   }, [adegan, kunciCuaca]);
 
   const kunciSungai = aktif
     .filter((k) => k.flood)
-    .map((k) => k.kunci)
+    .map((k) => `${k.kunci}.${k.revision}`)
     .join();
   useEffect(() => {
     if (!adegan) return;
     const status: Partial<Record<string, Tingkat>> = {};
-    for (const k of aktif) if (k.flood?.river) status[k.flood.river] = k.level;
+    for (const k of aktif) {
+      const s = k.flood?.river;
+      // Satu sungai bisa punya beberapa titik pantau; yang tertinggi yang mewarnainya.
+      if (s) status[s] = Math.max(status[s] ?? 1, k.level) as Tingkat;
+    }
     adegan.setSungai(status, lapisan.has("flood"));
   }, [adegan, kunciSungai, lapisan]);
 
@@ -197,15 +220,22 @@ export function PetaKomando() {
     [adegan],
   );
 
+  const sudahGuncang = useRef<string>(undefined);
   const buka = useCallback(
     (k: Kejadian | undefined) => {
-      setPilih(k);
+      setKunciPilih(k?.kunci);
+      if (k && !k.lengkap) lengkapi(k.id);
       setPutar(false);
+      sudahGuncang.current = k?.quake ? k.kunci : undefined;
       guncang(k, true);
       if (!k) return;
       setSingkap((s) => (s === "intip" ? "setengah" : s));
       if (!adegan) return;
-      const r = k.quake ? (k.quake.felt_radius_km / KM_PER_PX) * 0.95 : k.garis ? 130 : 75;
+      const r = k.quake
+        ? (k.quake.felt_radius_km / KM_PER_PX) * 0.95
+        : k.kind === "weather"
+          ? 130
+          : 75;
       // Episenter di laut: geser pandangan ke arah daratan supaya kelurahan yang kena terlihat.
       const ke = k.quake ? { x: k.x + (520 - k.x) * 0.2, y: k.y + (430 - k.y) * 0.22 } : k;
       adegan.terbangKe(
@@ -214,20 +244,34 @@ export function PetaKomando() {
           y: ke.y,
           jarak: jarakUntuk(r, adegan.aspek),
           azimut: 0,
-          miring: k.garis ? 0.78 : 0.62,
+          miring: k.kind === "weather" ? 0.78 : 0.62,
         },
         1.7,
       );
     },
-    [adegan, guncang],
+    [adegan, guncang, lengkapi],
   );
+
+  // Rincian yang menyusul setelah kejadian dipilih: gelombangnya digambar saat radiusnya ada.
+  const radiusPilih = pilih?.quake?.felt_radius_km;
+  useEffect(() => {
+    if (!pilih || radiusPilih === undefined) return;
+    if (sudahGuncang.current !== pilih.kunci) guncang(pilih, true);
+    sudahGuncang.current = pilih.kunci;
+  }, [pilih, radiusPilih, guncang]);
+
+  // Gempa baru dari siaran merambat di peta tanpa memindahkan kamera pengguna.
+  useEffect(() => {
+    if (!adegan || !baru?.quake || arsip) return;
+    adegan.rambat(baru, baru.quake.felt_radius_km / KM_PER_PX, baru.level, 2.6);
+  }, [adegan, baru, arsip]);
 
   const sudahDatang = useRef(false);
   const keTempat = useCallback(
     (k: Kelurahan) => {
       sudahDatang.current = true;
       setLokasi(k);
-      setPilih(undefined);
+      setKunciPilih(undefined);
       guncang(undefined, false);
       setSingkap((s) => (s === "penuh" ? "setengah" : s));
       adegan?.terbangKe({ x: k.x, y: k.y, jarak: 7, azimut: 0, miring: 0.95 }, 2.6);
@@ -267,7 +311,7 @@ export function PetaKomando() {
         if (k) {
           sudahDatang.current = true;
           setLokasi(k);
-          setPilih(undefined);
+          setKunciPilih(undefined);
           guncang(undefined, false);
           setSingkap((s) => (s === "intip" ? "setengah" : s));
         }
@@ -305,14 +349,15 @@ export function PetaKomando() {
   }, [putar, sk]);
 
   const gantiSkenario = (id: string) => {
-    const baru = skenario.find((s) => s.id === id);
-    if (!baru) return;
-    setSk(baru);
+    const tuju = skenario.find((s) => s.id === id);
+    if (!tuju) return;
+    const langsung = tuju.id === "cianjur-2022";
+    setArsip(langsung);
     buka(undefined);
-    const langsung = baru.id === "cianjur-2022";
     const awal = langsung
-      ? Date.parse(baru.kejadian[0]?.occurred_at ?? "") - 5 * 3_600_000
-      : baru.selesai;
+      ? Date.parse(tuju.kejadian[0]?.occurred_at ?? "") - 5 * 3_600_000
+      : tuju.selesai;
+    ujung.current = tuju.selesai;
     waktuLama.current = awal;
     setWaktu(awal);
     setPutar(langsung);
@@ -350,6 +395,7 @@ export function PetaKomando() {
           exit={{ opacity: 0, x: -28 }}
           transition={{ duration: gerak.cepat * 1.4, ease: gerak.lapis }}
         >
+          <KabarData arsip={arsip} />
           {lokasi && (
             <PeriksaLokasi
               lokasi={lokasi}
@@ -365,7 +411,11 @@ export function PetaKomando() {
           )}
           <Daftar
             judul="Sedang berlangsung"
-            kosong="Tidak ada kejadian aktif pada waktu ini."
+            kosong={
+              keadaan === "memuat"
+                ? "Memuat data terbaru."
+                : "Tidak ada kejadian aktif pada waktu ini."
+            }
             isi={aktif}
             waktu={waktu}
             onPilih={buka}
@@ -381,7 +431,7 @@ export function PetaKomando() {
               redup
             />
           )}
-          <KeadaanSumber live={sk.id === "terkini"} />
+          <KeadaanSumber arsip={arsip} />
         </motion.div>
       )}
     </AnimatePresence>
@@ -512,6 +562,7 @@ export function PetaKomando() {
       </AnimatePresence>
 
       <GarisWaktu
+        pilihan={skenario}
         skenario={sk}
         waktu={waktu}
         putar={putar}
@@ -744,24 +795,30 @@ function RingkasKejadian({
   onTutup: () => void;
   onUlang: () => void;
 }) {
-  const { wilayah } = usePanggung();
-  const kena = useMemo(
-    () => (wilayah ? daftarTerdampak(k, wilayah.kelurahan, wilayah.sungai) : []),
-    [k, wilayah],
-  );
+  const { daftar = [], jumlah = 0 } = useTerdampak(k, 3);
   const t = tokenTingkat[k.level];
-  const debit = k.flood?.days.find((d) => d.date === k.flood?.peak_date)?.discharge_m3s;
+  const f = k.flood;
+  const puncak = f?.days.find((d) => d.date === f.peak_date);
+  const ambang = f && ambangBanjir(f);
   const fakta: [string, string][] = k.quake
     ? [
         ["Magnitudo", desimal(k.quake.magnitude)],
         ["Kedalaman", `${angka(k.quake.depth_km)} km`],
-        ["Terasa sampai", `±${angka(Math.round(k.quake.felt_radius_km))} km`],
+        [
+          "Terasa sampai",
+          k.quake.felt_radius_km > 0
+            ? `±${angka(Math.round(k.quake.felt_radius_km))} km`
+            : "tidak terasa",
+        ],
       ]
-    : k.flood
+    : f
       ? [
-          ["Puncak debit", `${angka(debit ?? 0)} m³/dtk`],
-          ["Ambang Siaga", `${angka(k.flood.thresholds[0]?.siaga ?? 0)} m³/dtk`],
-          ["Hari puncak", hari(k.flood.peak_date ?? k.occurred_at)],
+          [
+            f.indicator === "discharge" ? "Puncak debit" : "Puncak hujan",
+            puncak ? `${angka(nilaiBanjir(f, puncak))} ${satuanBanjir[f.unit]}` : "belum ada",
+          ],
+          ["Ambang Siaga", ambang ? `${angka(ambang.siaga)} ${satuanBanjir[f.unit]}` : "tidak ada"],
+          ["Hari puncak", hari(f.peak_date ?? k.occurred_at)],
         ]
       : k.weather
         ? [
@@ -769,10 +826,12 @@ function RingkasKejadian({
             ["Berakhir", jam(k.expires_at)],
             ["Luas", `${angka(k.weather.area_km2)} km²`],
           ]
-        : [
-            ["Deteksi", String(k.fire?.detection_count ?? 0)],
-            ["Terakhir terlihat", jam(k.fire?.last_detected_at ?? k.occurred_at)],
-          ];
+        : k.fire
+          ? [
+              ["Deteksi", String(k.fire.detection_count)],
+              ["Terakhir terlihat", jam(k.fire.last_detected_at)],
+            ]
+          : [["Terjadi", jam(k.occurred_at)]];
   return (
     <article className="ringkas">
       <button type="button" className="kembali" onClick={onTutup}>
@@ -808,12 +867,12 @@ function RingkasKejadian({
           </div>
         ))}
       </dl>
-      {kena.length > 0 && (
+      {jumlah > 0 && daftar.length > 0 && (
         <p>
-          Perkiraan menjangkau <strong>{angka(kena.length)}</strong> kelurahan dan desa. Terdekat:{" "}
-          {kena
+          Perkiraan menjangkau <strong>{angka(jumlah)}</strong> kelurahan dan desa, antara lain{" "}
+          {daftar
             .slice(0, 3)
-            .map((x) => x.kelurahan.nama)
+            .map((x) => x.nama)
             .join(", ")}
           .
         </p>
@@ -822,7 +881,7 @@ function RingkasKejadian({
         <Tautan href={`/kejadian/${k.kunci}`} className="tombol">
           Buka rincian
         </Tautan>
-        {k.quake && (
+        {k.quake && k.quake.felt_radius_km > 0 && (
           <button type="button" className="tombol tombol-garis" onClick={onUlang}>
             Ulangi gelombang
           </button>
@@ -834,7 +893,8 @@ function RingkasKejadian({
           {
             bmkg: "BMKG",
             usgs: "USGS",
-            openmeteo: "Open-Meteo, GloFAS v4",
+            openmeteo:
+              k.flood?.indicator === "rainfall" ? "Open-Meteo, ECMWF IFS" : "Open-Meteo, GloFAS v4",
             openaq: "OpenAQ",
             firms: "NASA FIRMS",
             drill: "Latihan",
@@ -846,14 +906,38 @@ function RingkasKejadian({
   );
 }
 
-function KeadaanSumber({ live }: { live: boolean }) {
-  const telat = live ? sumber.filter((s) => s.keadaan === "terlambat") : [];
+/** Menyebut terus terang data apa yang sedang dilihat. */
+function KabarData({ arsip }: { arsip: boolean }) {
+  const { keadaan, siaran } = useData();
+  if (arsip) return null;
+  if (keadaan === "contoh")
+    return (
+      <p className="kabar-data" data-jenis="contoh">
+        <strong>Ini data contoh.</strong> Server SIAGA sedang tidak terjangkau. Halaman ini beralih
+        ke data langsung begitu tersambung lagi.
+      </p>
+    );
+  if (keadaan === "live" && siaran !== "tersambung")
+    return (
+      <p className="kabar-data" data-jenis="jeda">
+        Siaran langsung terputus. Data diperbarui tiap menit sampai tersambung lagi.
+      </p>
+    );
+  return null;
+}
+
+function KeadaanSumber({ arsip }: { arsip: boolean }) {
+  const { sumber } = useData();
+  const telat = arsip ? [] : sumber.filter((s) => s.keadaan === "terlambat");
   return (
     <section className="keadaan">
       {telat.map((s) => (
         <p key={s.nama}>
-          <strong>Data {s.nama} terlambat.</strong> Terakhir diterima {Math.round(s.menit / 60)} jam
-          lalu, jadi {s.isi.toLowerCase()} mungkin belum lengkap.
+          <strong>Data {s.nama} terlambat.</strong>{" "}
+          {s.menit === undefined
+            ? "Belum pernah diterima"
+            : `Terakhir diterima ${s.menit < 90 ? `${Math.round(s.menit)} menit` : `${Math.round(s.menit / 60)} jam`} lalu`}
+          , jadi {awalKecil(s.isi)} mungkin belum lengkap.
         </p>
       ))}
       <p>

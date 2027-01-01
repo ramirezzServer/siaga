@@ -4,8 +4,8 @@ import { TandaTingkat, tingkat as tokenTingkat } from "@siaga/ui";
 import { motion } from "motion/react";
 import { useMemo } from "react";
 
-import { skenario as semuaSkenario, type Skenario } from "@/contoh/skenario";
-import type { Kejadian } from "@/lib/kejadian";
+import type { Skenario } from "@/contoh/skenario";
+import { akhirKejadian, type Kejadian } from "@/lib/kejadian";
 import { hari, jam } from "@/lib/waktu";
 
 const JAM = 3_600_000;
@@ -30,7 +30,7 @@ export function susunBaris(kejadian: readonly Kejadian[]): ReadonlyMap<string, n
     }
     let i = awalJenis;
     while ((akhir[i] ?? -Infinity) > Date.parse(k.occurred_at)) i++;
-    akhir[i] = Date.parse(k.expires_at);
+    akhir[i] = akhirKejadian(k);
     hasil.set(k.kunci, i);
   }
   return hasil;
@@ -41,6 +41,7 @@ export function susunBaris(kejadian: readonly Kejadian[]): ReadonlyMap<string, n
  * api sebagai tanda di saat terjadinya, jadi urutan sebab-akibat terbaca tanpa diputar.
  */
 export function GarisWaktu({
+  pilihan,
   skenario: s,
   waktu,
   putar,
@@ -50,6 +51,7 @@ export function GarisWaktu({
   onPutar,
   onSkenario,
 }: {
+  pilihan: readonly Skenario[];
   skenario: Skenario;
   waktu: number;
   putar: boolean;
@@ -101,7 +103,7 @@ export function GarisWaktu({
               onSkenario(e.target.value);
             }}
           >
-            {semuaSkenario.map((x) => (
+            {pilihan.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.nama}
               </option>
@@ -118,7 +120,7 @@ export function GarisWaktu({
         <div className="waktu-lalu" style={{ width: `${letak(waktu)}%` }} />
         {kejadian.map((k) => {
           const a = letak(Date.parse(k.occurred_at));
-          const b = letak(Date.parse(k.expires_at));
+          const b = letak(akhirKejadian(k));
           const batang = k.kind === "weather" || k.kind === "flood";
           const nanti = Date.parse(k.occurred_at) > waktu;
           return (

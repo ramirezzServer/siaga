@@ -15,6 +15,16 @@
   pointer-events: auto;
 }
 
+.tanda-latihan {
+  margin: 8px 0 0;
+  padding: 8px 14px;
+  width: fit-content;
+  font-weight: 700;
+  color: var(--kertas);
+  background: var(--tinta);
+  border-radius: var(--sudut-kecil);
+}
+
 .detail-lembar h1 {
   margin: 8px 0 22px;
   font-size: var(--teks-judul2);

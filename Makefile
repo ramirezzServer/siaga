@@ -187,17 +187,17 @@ core: ## Build lalu jalankan core-api (butuh `make up seed`); API di http://127.
 	@echo "core-api ($(CORE_DATABASE_URL_SAFE))"
 	@pnpm --filter @siaga/core-api... run build >/dev/null
 	@cd services/core-api && DATABASE_URL="$(CORE_DATABASE_URL)" LOG_FORMAT=text \
-	  CORS_ORIGINS="$(or $(CORE_CORS_ORIGINS),http://localhost:3000)" node dist/main.js
+	  CORS_ORIGINS="$(or $(CORE_CORS_ORIGINS),http://localhost:3100)" node dist/main.js
 
 geo: ## Jalankan geo-processor (butuh `make up seed`); status di http://127.0.0.1:8082/status
 	@echo "geo-processor ($(GEO_DATABASE_URL_SAFE))"
 	@cd services/geo-processor && DATABASE_URL="$(GEO_DATABASE_URL)" go run ./cmd/geo-processor
 
-web: ## Jalankan web (data contoh, tidak butuh layanan lain); http://localhost:3100
+web: ## Jalankan web; data live bila make core dan make realtime jalan, selain itu data contoh; http://localhost:3100
 	@pnpm --filter "@siaga/web^..." run build && pnpm --filter @siaga/web run dev
 
 realtime: ## Jalankan realtime-gateway (butuh `make up` dan stream HAZARD dari `make geo`); ws://127.0.0.1:8085/v1/ws, SSE di /v1/events
-	@cd services/realtime-gateway && REALTIME_ORIGINS="$(or $(REALTIME_ORIGINS),http://localhost:3000)" go run ./cmd/realtime-gateway
+	@cd services/realtime-gateway && REALTIME_ORIGINS="$(or $(REALTIME_ORIGINS),http://localhost:3100)" go run ./cmd/realtime-gateway
 
 river-snap: ## Pilih sel GloFAS dari reanalisis 2020–2022 (jalan pertama ±10 menit, ±4.300 panggilan Open-Meteo; ulang gratis dari .cache/river-snap); peta cek di .cache/titik-sungai.geojson
 	go run ./services/ingest/cmd/river-snap -src docs/calibration/titik-sungai-32.csv \
