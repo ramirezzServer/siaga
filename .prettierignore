@@ -1,6 +1,9 @@
 pnpm-lock.yaml
 **/gen/**
 **/dist/**
+**/.next/**
+**/next-env.d.ts
+apps/web/public/relief/
 .cache/
 *.sql
 testdata/

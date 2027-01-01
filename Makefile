@@ -130,7 +130,7 @@ grid-list: regions-fetch ## Bangun ulang simpul grid 0,25° Open-Meteo ingest (P
 	  -grid-out ../ingest/internal/adapters/sitelist/data/grid025_$(PROVINCE).txt
 
 ##@ Pipa data
-.PHONY: core realtime ingest ingest-record geo calibrate-dedup dedup-labels felt-radius river-snap flood-threshold rain-threshold fire-threshold calibration-copy archive-ls archive-verify archive-upload archive-backup archive-backup-verify archive-restore archive-prune archive-maintain backup-setup replay backfill-openaq
+.PHONY: web core realtime ingest ingest-record geo calibrate-dedup dedup-labels felt-radius river-snap flood-threshold rain-threshold fire-threshold calibration-copy archive-ls archive-verify archive-upload archive-backup archive-backup-verify archive-restore archive-prune archive-maintain backup-setup replay backfill-openaq
 ingest: ## Jalankan ingest (butuh `make up`); arsip ke Garage, status di http://127.0.0.1:8081/status
 	cd services/ingest && INGEST_ARCHIVE_URL="$(INGEST_ARCHIVE_URL)" go run ./cmd/ingest
 
@@ -192,6 +192,9 @@ core: ## Build lalu jalankan core-api (butuh `make up seed`); API di http://127.
 geo: ## Jalankan geo-processor (butuh `make up seed`); status di http://127.0.0.1:8082/status
 	@echo "geo-processor ($(GEO_DATABASE_URL_SAFE))"
 	@cd services/geo-processor && DATABASE_URL="$(GEO_DATABASE_URL)" go run ./cmd/geo-processor
+
+web: ## Jalankan web (data contoh, tidak butuh layanan lain); http://localhost:3100
+	@pnpm --filter "@siaga/web^..." run build && pnpm --filter @siaga/web run dev
 
 realtime: ## Jalankan realtime-gateway (butuh `make up` dan stream HAZARD dari `make geo`); ws://127.0.0.1:8085/v1/ws, SSE di /v1/events
 	@cd services/realtime-gateway && REALTIME_ORIGINS="$(or $(REALTIME_ORIGINS),http://localhost:3000)" go run ./cmd/realtime-gateway

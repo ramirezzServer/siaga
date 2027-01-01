@@ -23,3 +23,7 @@ deploy/k8s/local/generated/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Next.js
+.next/
+next-env.d.ts

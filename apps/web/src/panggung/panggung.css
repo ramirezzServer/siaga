@@ -1,0 +1,242 @@
+.panggung {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: var(--biron);
+  overflow: hidden;
+}
+
+.panggung canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+
+.panggung[data-siap="true"] canvas {
+  opacity: 1;
+}
+
+.panggung[data-interaktif="true"] canvas {
+  cursor: grab;
+  touch-action: none;
+}
+
+.panggung canvas[data-seret] {
+  cursor: grabbing;
+}
+
+.peta-datar {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.datar-kab {
+  fill: #fff;
+  stroke: #76a5ec;
+  stroke-width: 1;
+}
+
+[data-tema="malam"] .datar-kab {
+  fill: #274c93;
+}
+
+.datar-sungai {
+  fill: none;
+  stroke: #1f56c4;
+  stroke-width: 1.6;
+}
+
+.lapisan-label,
+.lapisan-penanda {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lapisan-penanda {
+  z-index: 2;
+}
+
+.jangkar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: max-content;
+  will-change: transform;
+}
+
+.jangkar[data-lapis="atas"] {
+  z-index: 3;
+}
+
+/* Jangkar bertumpu di titiknya; anaknya yang dipusatkan. */
+.label {
+  translate: -50% -50%;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+.label[data-tampil="ya"] {
+  opacity: 1;
+}
+
+.label span {
+  display: block;
+  text-align: center;
+  line-height: 1.05;
+  color: #0b1a3a;
+  paint-order: stroke;
+  -webkit-text-stroke: 3px rgb(255 255 255 / 0.82);
+}
+
+[data-tema="malam"] .label span {
+  color: #fff;
+  -webkit-text-stroke-color: rgb(8 27 69 / 0.75);
+}
+
+.label small {
+  display: block;
+  font-size: 0.6875rem;
+  font-weight: 500;
+}
+
+.label[data-jenis="kota"] {
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.label[data-jenis="kabupaten"] {
+  font-size: 0.8125rem;
+  font-stretch: var(--lebar-label);
+  font-weight: 600;
+}
+
+.label[data-jenis="gunung"] {
+  font-size: 0.75rem;
+  font-stretch: var(--lebar-label);
+  font-weight: 600;
+  margin-top: -14px;
+}
+
+.label[data-jenis="gunung"] span::after {
+  content: "";
+  display: block;
+  width: 0;
+  margin: 2px auto 0;
+  border: 4px solid transparent;
+  border-top: 0;
+  border-bottom: 7px solid currentColor;
+}
+
+.label[data-jenis="sungai"] {
+  font-size: 0.8125rem;
+  font-style: italic;
+  font-weight: 600;
+}
+
+.label[data-jenis="sungai"] span {
+  color: #17439b;
+}
+
+[data-tema="malam"] .label[data-jenis="sungai"] span {
+  color: #cfe6ff;
+}
+
+.label[data-jenis="laut"] {
+  font-size: 1.125rem;
+  font-style: italic;
+  font-weight: 500;
+}
+
+.label[data-jenis="laut"] span,
+[data-tema="malam"] .label[data-jenis="laut"] span {
+  color: #fff;
+  -webkit-text-stroke: 0;
+}
+
+.penanda {
+  display: block;
+  margin: -20px 0 0 -18px;
+  pointer-events: auto;
+  border-radius: 50%;
+  filter: drop-shadow(0 2px 3px rgb(5 16 46 / 0.45));
+}
+
+.penanda .tanda-bentuk {
+  stroke: #fff;
+  stroke-width: 2.4;
+  paint-order: stroke;
+}
+
+.penanda .tanda {
+  overflow: visible;
+}
+
+/* Bidang sentuh 44 px di sekitar tanda 36 px. */
+.penanda::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
+.pin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  translate: -50% -100%;
+  position: absolute;
+}
+
+.pin svg {
+  fill: #0b1a3a;
+  stroke: #fff;
+  stroke-width: 2;
+  order: 2;
+}
+
+.pin circle {
+  fill: #fff;
+  stroke: none;
+}
+
+.pin span {
+  order: 1;
+  margin-bottom: 4px;
+  padding: 3px 9px;
+  background: #0b1a3a;
+  color: #fff;
+  font-size: var(--teks-kecil);
+  font-weight: 650;
+  white-space: nowrap;
+  border-radius: var(--sudut-kecil);
+}
+
+.kabar {
+  position: fixed;
+  z-index: 50;
+  left: 50%;
+  bottom: 190px;
+  translate: -50% 12px;
+  margin: 0;
+  padding: 10px 16px;
+  max-width: min(92vw, 440px);
+  background: #0b1a3a;
+  color: #fff;
+  border-radius: var(--sudut-kecil);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--sedang),
+    translate var(--sedang) var(--lapis);
+}
+
+.kabar[data-ada="true"] {
+  opacity: 1;
+  translate: -50% 0;
+}

@@ -1,0 +1,33 @@
+{
+  "name": "@siaga/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Web SIAGA: landing, peta komando, dan detail kejadian.",
+  "type": "module",
+  "scripts": {
+    "dev": "NEXT_TELEMETRY_DISABLED=1 next dev --port 3100",
+    "build": "NEXT_TELEMETRY_DISABLED=1 next build",
+    "start": "next start --port 3100",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "6.0.3",
+    "@siaga/api-client": "workspace:*",
+    "@siaga/ui": "workspace:*",
+    "motion": "15.1.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "0.188.0",
+    "typescript": "~5.9.3",
+    "vitest": "5.0.1"
+  }
+}

@@ -1,0 +1,113 @@
+.ikon,
+.tanda {
+  display: block;
+  flex: none;
+}
+
+.peringatan {
+  display: flex;
+  flex-direction: column;
+  background: var(--kertas);
+  color: var(--tinta);
+  border-radius: var(--sudut-panel);
+  overflow: hidden;
+}
+
+.peringatan-kepala {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px 10px 12px;
+}
+
+.peringatan-kepala p {
+  margin: 0;
+  display: grid;
+  line-height: 1.2;
+}
+
+.peringatan-kepala strong {
+  font-size: var(--teks-besar);
+  font-stretch: var(--lebar-judul);
+  font-weight: 700;
+}
+
+.peringatan[data-tingkat="1"] .peringatan-kepala {
+  background: var(--tingkat-1);
+  color: var(--tingkat-1-tinta);
+}
+
+.peringatan[data-tingkat="2"] .peringatan-kepala {
+  background: var(--tingkat-2);
+  color: var(--tingkat-2-tinta);
+}
+
+.peringatan[data-tingkat="3"] .peringatan-kepala {
+  background: var(--tingkat-3);
+  color: var(--tingkat-3-tinta);
+}
+
+.peringatan[data-tingkat="4"] .peringatan-kepala {
+  background: var(--tingkat-4);
+  color: var(--tingkat-4-tinta);
+}
+
+/* Tanda di atas bidang sewarna: lapisan kertas di belakang bentuknya. */
+.peringatan-kepala .tanda-bentuk {
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+
+.peringatan .peringatan-latihan {
+  margin-left: auto;
+  padding: 4px 10px;
+  background: #fff;
+  color: #0b1a3a;
+  font-weight: 800;
+  border-radius: var(--sudut-kecil);
+}
+
+.peringatan-isi {
+  padding: 16px 16px 18px;
+  flex: 1;
+}
+
+.peringatan-isi h3 {
+  margin: 0 0 4px;
+  font-size: var(--teks-judul3);
+  line-height: 1.15;
+  font-weight: 650;
+  text-wrap: balance;
+}
+
+.peringatan-isi p {
+  margin: 0;
+}
+
+.peringatan-isi .peringatan-waktu {
+  color: var(--tinta2);
+}
+
+.peringatan-isi .peringatan-langkah {
+  margin-top: 14px;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.peringatan-resmi {
+  margin: 0;
+  padding: 14px 16px;
+  background: var(--kertas2);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.peringatan-resmi p {
+  margin: 0 0 6px;
+}
+
+.peringatan-resmi footer {
+  font-size: var(--teks-kecil);
+  color: var(--tinta2);
+}

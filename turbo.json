@@ -3,10 +3,13 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**"]
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
     "typecheck": {
       "dependsOn": ["^build"]
+    },
+    "@siaga/web#typecheck": {
+      "dependsOn": ["^build", "build"]
     },
     "lint": {
       "dependsOn": ["^build"]
