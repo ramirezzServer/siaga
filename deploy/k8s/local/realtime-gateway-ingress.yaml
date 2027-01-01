@@ -1,0 +1,25 @@
+# Hanya lokal: ws://rt.siaga.localhost/v1/ws dan SSE di /v1/events lewat
+# Traefik k3d (port 80). /healthz, /readyz, dan /status tidak dibuka keluar.
+# Ingress produksi dibuat di 2h.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: realtime-gateway
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: rt.siaga.localhost
+      http:
+        paths:
+          - path: /v1/ws
+            pathType: Exact
+            backend:
+              service:
+                name: realtime-gateway
+                port: { name: http }
+          - path: /v1/events
+            pathType: Exact
+            backend:
+              service:
+                name: realtime-gateway
+                port: { name: http }

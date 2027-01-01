@@ -1,6 +1,6 @@
 # Manifest produksi (k3s di VM ARM Oracle Always Free): pipa data, API
-# publik (core-api), vector tile (Martin), cadangan
-# dan retensi arsip (CronJob archive-maintenance ke Backblaze B2), Garage,
+# publik (core-api), vector tile (Martin), siaran realtime (realtime-gateway),
+# cadangan dan retensi arsip (CronJob archive-maintenance ke Backblaze B2), Garage,
 # OTel Collector, NetworkPolicy namespace, dan secret terenkripsi SOPS
 # (secrets.enc.yaml, dibuat `make secrets-prod`, didekripsi di cluster oleh
 # sops-secrets-operator; ADR 0017). Operator itu, CloudNativePG, NATS, dan
@@ -18,6 +18,7 @@ resources:
   - ../apps/geo-processor
   - ../apps/core-api
   - ../apps/martin
+  - ../apps/realtime-gateway
   - secrets.enc.yaml
 images:
   - name: siaga-ingest
@@ -28,6 +29,9 @@ images:
     newTag: main
   - name: siaga-core-api
     newName: ghcr.io/ramirezzserver/siaga-core-api
+    newTag: main
+  - name: siaga-realtime-gateway
+    newName: ghcr.io/ramirezzserver/siaga-realtime-gateway
     newTag: main
 configMapGenerator:
   - name: siaga-ingest-env
@@ -42,8 +46,13 @@ configMapGenerator:
     behavior: merge
     literals:
       - SIAGA_ENV=produksi
-  # Ingress core-api dan Martin menyusul di 2h bersama Cloudflare Tunnel dan domain.
+  # Ingress core-api, Martin, dan realtime-gateway menyusul di 2h bersama
+  # Cloudflare Tunnel dan domain; REALTIME_ORIGINS diisi domain itu.
   - name: siaga-core-env
+    behavior: merge
+    literals:
+      - SIAGA_ENV=produksi
+  - name: siaga-realtime-env
     behavior: merge
     literals:
       - SIAGA_ENV=produksi

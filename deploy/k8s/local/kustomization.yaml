@@ -18,6 +18,8 @@ resources:
   - core-api-ingress.yaml
   - ../apps/martin
   - martin-ingress.yaml
+  - ../apps/realtime-gateway
+  - realtime-gateway-ingress.yaml
 configMapGenerator:
   - name: siaga-db-bootstrap
     files:
@@ -43,5 +45,10 @@ configMapGenerator:
       - SIAGA_ENV=lokal
       # Web Next.js saat pengembangan (2e).
       - CORS_ORIGINS=http://localhost:3000
+  - name: siaga-realtime-env
+    behavior: merge
+    literals:
+      - SIAGA_ENV=lokal
+      - REALTIME_ORIGINS=http://localhost:3000
 generatorOptions:
   disableNameSuffixHash: true

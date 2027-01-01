@@ -1,0 +1,12 @@
+# WebSocket dan SSE di dalam cluster; keluar lewat Traefik (Ingress di overlay).
+apiVersion: v1
+kind: Service
+metadata:
+  name: realtime-gateway
+spec:
+  selector:
+    app.kubernetes.io/name: realtime-gateway
+  ports:
+    - name: http
+      port: 8085
+      targetPort: http

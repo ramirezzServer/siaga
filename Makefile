@@ -251,7 +251,7 @@ felt-radius: ## Kalibrasi radius dirasakan gempa dari arsip gempadirasakan BMKG 
 	  pnpm exec prettier --write --log-level warn docs/calibration/radius-dirasakan.md ;; esac
 
 ##@ Kualitas
-.PHONY: gen lint lint-go test test-go test-integration core-load tiles-load fuzz check
+.PHONY: gen lint lint-go test test-go test-integration core-load tiles-load realtime-load fuzz check
 gen: ## Generate ulang kode dari kontrak (proto + OpenAPI)
 	pnpm run gen
 
@@ -297,6 +297,9 @@ core-load: ## Uji beban core-api dengan k6, NFR p95 < 200 ms per endpoint (TARGE
 tiles-load: ## Uji beban Martin dengan k6, p95 < 200 ms per sumber tile (TARGET=lokal, RATE=100, DURATION=60s)
 	@docker run --rm -i $(TILES_LOAD_ARGS) -e RATE="$(or $(RATE),100)" -e DURATION="$(or $(DURATION),60s)" \
 	  $(K6_IMAGE) run --quiet --no-usage-report - < tests/load/tiles.js
+
+realtime-load: ## Uji beban realtime-gateway dengan k6: 5.000 koneksi WebSocket tanpa galat, kejadian uji sampai ke semua klien (TARGET=lokal, CONNECTIONS, EVENTS)
+	@K6_IMAGE="$(K6_IMAGE)" CONNECTIONS="$(or $(CONNECTIONS),5000)" EVENTS="$(or $(EVENTS),30)" scripts/realtime-load.sh $(TARGET)
 
 fuzz: ## Fuzzing singkat semua target fuzz (30 detik per target)
 	@cd services/geo-processor && for t in ./internal/domain/region:FuzzParseCode ./internal/domain/region:FuzzParseLatLngPath ./internal/adapters/cahyadsn:FuzzParseDump ./internal/domain/quake:FuzzClusteringOrderIndependent ./internal/domain/quake:FuzzClusteringInvariantsUnderCrowding ./internal/domain/quake:FuzzApplyOrderIndependent ./internal/domain/quake:FuzzLevelMonotone ./internal/domain/quake:FuzzLevelMonotoneAnySlope ./internal/domain/quake:FuzzParseFelt ./internal/domain/region:FuzzDistanceKm ./internal/domain/gazetteer:FuzzNormalize ./internal/domain/quake:FuzzRuleMatchSymmetric ./internal/app/quakes:FuzzServiceOrderIndependent ./internal/domain/weather:FuzzDeriveOrderIndependent ./internal/app/warnings:FuzzServiceOrderIndependent ./internal/domain/series:FuzzWeatherValidate ./internal/domain/flood:FuzzDayMaxSumMatchesCalibration ./internal/domain/flood:FuzzLevelMonotone ./internal/domain/fire:FuzzLevelMonotone ./internal/app/fires:FuzzServiceOrderIndependent ./internal/domain/sourcestatus:FuzzApplyInvariants; do \

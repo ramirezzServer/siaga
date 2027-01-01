@@ -5,7 +5,8 @@
 # (`make up`, yang memakai port aslinya): NATS 14222, Valkey 16379, Mailpit
 # 18025, Garage 13900, PostgreSQL 15432, ingest 18081, geo-processor 18082,
 # core-api 18083 (juga lewat Traefik di http://api.siaga.localhost), Martin
-# 18084 (juga lewat Traefik di http://tiles.siaga.localhost).
+# 18084 (juga lewat Traefik di http://tiles.siaga.localhost), realtime-gateway
+# 18085 (juga lewat Traefik di ws://rt.siaga.localhost/v1/ws).
 load("ext://helm_resource", "helm_repo", "helm_resource")
 
 allow_k8s_contexts("k3d-siaga")
@@ -94,6 +95,14 @@ docker_build(
     build_args={"SERVICE": "ingest", "BINARIES": "ingest archive replay backfill", "VERSION": "tilt"},
     only=["libs/go", "services/ingest"],
 )
+docker_build(
+    "siaga-realtime-gateway",
+    ".",
+    dockerfile="deploy/images/go/Dockerfile",
+    target="realtime-gateway",
+    build_args={"SERVICE": "realtime-gateway", "BINARIES": "realtime-gateway", "VERSION": "tilt"},
+    only=["libs/go", "services/realtime-gateway"],
+)
 
 # Image core-api (NestJS, deploy/images/node/Dockerfile).
 docker_build(
@@ -149,6 +158,15 @@ k8s_resource(
     resource_deps=["geo-processor-migrate"],
     port_forwards=["18084:3000"],
     links=[link("http://tiles.siaga.localhost/catalog", "lewat Traefik")],
+    labels=["api"],
+)
+# realtime-gateway (ADR 0038) membaca stream HAZARD, yang dibuat geo-processor
+# saat start; tanpa stream itu pod-nya hidup tetapi tidak pernah Ready.
+k8s_resource(
+    "realtime-gateway",
+    resource_deps=["geo-processor", "otel-collector"],
+    port_forwards=["18085:8085"],
+    links=[link("http://rt.siaga.localhost/v1/events", "SSE lewat Traefik")],
     labels=["api"],
 )
 # ingest tidak otomatis jalan: bila `make ingest` (Compose) juga hidup, kuota

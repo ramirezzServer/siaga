@@ -3073,6 +3073,332 @@
     },
     {
       "type": "row",
+      "title": "Siaran realtime (realtime-gateway)",
+      "collapsed": false,
+      "id": 57,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 124
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Koneksi klien dan sel berlangganan",
+      "description": "Koneksi terbuka per jalur (ws utama, sse cadangan) di semua replika, dan jumlah sel H3 berbeda yang dilanggani. Batas per pod: REALTIME_MAX_CONNECTIONS (ADR 0038).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "sum by (transport) (siaga_realtime_connections{job=\"siaga/realtime-gateway\"})",
+          "legendFormat": "{{transport}}",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "sum(siaga_realtime_cells{job=\"siaga/realtime-gateway\"})",
+          "legendFormat": "sel H3",
+          "refId": "B",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "axisSoftMin": 0,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": ["lastNotNull", "max"]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 125
+      },
+      "id": 58
+    },
+    {
+      "type": "timeseries",
+      "title": "Latensi siaran",
+      "description": "Dari event disimpan di stream HAZARD sampai masuk antrean semua klien; belum termasuk pengiriman lewat jaringan (diukur make realtime-load). Kosong saat tidak ada kejadian baru. Interpolasi di dalam bucket histogram.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(siaga_realtime_broadcast_latency_seconds_bucket{job=\"siaga/realtime-gateway\"}[$__rate_interval])))",
+          "legendFormat": "p95",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(siaga_realtime_broadcast_latency_seconds_bucket{job=\"siaga/realtime-gateway\"}[$__rate_interval])))",
+          "legendFormat": "median",
+          "refId": "B",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "axisSoftMin": 0,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": ["lastNotNull", "max"]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 125
+      },
+      "id": 59
+    },
+    {
+      "type": "timeseries",
+      "title": "Event dikirim ke klien (per menit)",
+      "description": "live = siaran langsung, replay = kirim ulang setelah klien menyambung lagi. Event masuk = pesan hazard.* yang dibaca dari stream; invalid = tidak bisa dibaca dan dilewati.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "sum by (mode) (rate(siaga_realtime_deliveries_total{job=\"siaga/realtime-gateway\"}[$__rate_interval])) * 60",
+          "legendFormat": "{{mode}}",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "sum by (result) (rate(siaga_realtime_events_total{job=\"siaga/realtime-gateway\"}[$__rate_interval])) * 60",
+          "legendFormat": "event {{result}}",
+          "refId": "B",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "axisSoftMin": 0,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": ["lastNotNull", "max"]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 133
+      },
+      "id": 60
+    },
+    {
+      "type": "timeseries",
+      "title": "Gangguan klien",
+      "description": "slow = diputus karena terlalu lambat membaca, reset = diminta memuat ulang lewat REST (posisinya terlalu lama atau stream dibuat ulang), rejected = ditolak karena penuh atau riwayat belum dimuat.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "sum by (reason) (increase(siaga_realtime_disruptions_total{job=\"siaga/realtime-gateway\"}[$__rate_interval]))",
+          "legendFormat": "{{reason}}",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "axisSoftMin": 0,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": ["lastNotNull", "max"]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 133
+      },
+      "id": 61
+    },
+    {
+      "type": "row",
       "title": "Trace dan log",
       "collapsed": false,
       "id": 36,
@@ -3080,7 +3406,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 124
+        "y": 141
       },
       "panels": []
     },
@@ -3116,7 +3442,7 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 125
+        "y": 142
       },
       "id": 37
     },
@@ -3148,7 +3474,7 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 125
+        "y": 142
       },
       "id": 38
     },
@@ -3161,7 +3487,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 134
+        "y": 151
       },
       "panels": []
     },
@@ -3239,7 +3565,7 @@
         "h": 8,
         "w": 6,
         "x": 0,
-        "y": 135
+        "y": 152
       },
       "id": 40
     },
@@ -3331,7 +3657,7 @@
         "h": 8,
         "w": 9,
         "x": 6,
-        "y": 135
+        "y": 152
       },
       "id": 41
     },
@@ -3440,7 +3766,7 @@
         "h": 8,
         "w": 9,
         "x": 15,
-        "y": 135
+        "y": 152
       },
       "id": 42
     },
@@ -3537,7 +3863,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 143
+        "y": 160
       },
       "id": 43
     },
@@ -3635,7 +3961,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 143
+        "y": 160
       },
       "id": 44
     },
@@ -3781,7 +4107,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 143
+        "y": 160
       },
       "id": 45
     }
