@@ -116,14 +116,14 @@ func TestCAPEnumMappings(t *testing.T) {
 }
 
 func TestForecastEvent(t *testing.T) {
-	vis := 8000.0
+	vis, rain := 8000.0, 0.4
 	at := time.Date(2026, 9, 24, 0, 0, 0, 0, time.UTC)
 	f := forecast.Forecast{
 		RegionCode: "32.73.01.1001", Province: "Jawa Barat", Regency: "Kota Bandung", District: "Sukasari", Village: "Sukarasa",
 		Latitude: -6.87, Longitude: 107.58, AnalysisTime: at,
 		Steps: []forecast.Step{
 			{
-				ValidTime: at.Add(7 * time.Hour), TemperatureC: 28, HumidityPct: 52, CloudCoverPct: 64, PrecipitationMM: 0.4, WeatherCode: 61,
+				ValidTime: at.Add(7 * time.Hour), TemperatureC: 28, HumidityPct: 52, CloudCoverPct: 64, PrecipitationMM: &rain, WeatherCode: 61,
 				WeatherDesc: "Hujan Ringan", WeatherDescEN: "Light Rain", WindSpeedKmh: 1.4, WindFromDeg: 336, WindFrom: "NW", VisibilityM: &vis, VisibilityText: "< 8 km",
 			},
 			{ValidTime: at.Add(10 * time.Hour), WeatherCode: 5000},
@@ -147,7 +147,7 @@ func TestForecastEvent(t *testing.T) {
 	s0 := got.GetSteps()[0]
 	if got.GetMeta().GetConnector() != "bmkg-prakiraan" || got.GetVillage() != "Sukarasa" || got.GetLocation().GetLatitude() != -6.87 ||
 		s0.GetWeatherCode() != 61 || s0.GetVisibilityM() != 8000 || s0.GetPrecipitationMm() != 0.4 || s0.GetRelativeHumidityPct() != 52 ||
-		s0.GetWindFrom() != "NW" || got.GetSteps()[1].VisibilityM != nil || got.GetSteps()[1].GetWeatherCode() != 999 {
+		s0.GetWindFrom() != "NW" || got.GetSteps()[1].VisibilityM != nil || got.GetSteps()[1].PrecipitationMm != nil || got.GetSteps()[1].GetWeatherCode() != 999 {
 		t.Fatalf("%v", &got)
 	}
 	if c, err := ev.Content(); err != nil || len(c) == 0 || ev.Forecast().GetMeta() != nil {

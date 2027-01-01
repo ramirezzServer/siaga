@@ -22,6 +22,7 @@ Diambil dari `https://www.bmkg.go.id/alerts/nowcast/`. Saat direkam tidak ada pe
 Diambil dari `https://api.bmkg.go.id/publik/prakiraan-cuaca?adm4=<kode>`.
 
 - `prakiraan-32.73.01.1001.json` (Sukarasa, Kota Bandung), `prakiraan-32.04.05.2001.json` (Kab. Bandung), `prakiraan-32.18.01.2001.json` (Kab. Pangandaran): payload utuh, 20 langkah per 3 jam.
+- `prakiraan-32.73.11.1004-tanpa-tp.json` (Balong Gede, Kota Bandung; 2027-01-01 15.08 UTC): payload utuh, 17 langkah, tanpa `tp` (ADR 0036). Diambil dari alamat baru `https://www.bmkg.go.id/publik/cuaca/<kode>`.
 - `prakiraan-404.json`: jawaban untuk kode yang tidak dikenal BMKG (HTTP 404).
 
 Rekaman utuh untuk uji replay dibuat dengan `make ingest-record` dan disimpan di arsip ingest, bukan di sini.

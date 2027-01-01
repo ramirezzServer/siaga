@@ -49,7 +49,7 @@ func DecodeRegionForecast(data []byte) (series.WeatherRun, error) {
 			ValidTime:       ts(s.GetValidTime()),
 			TemperatureC:    val(s.GetTemperatureC()),
 			HumidityPct:     val(s.GetRelativeHumidityPct()),
-			PrecipitationMM: val(s.GetPrecipitationMm()),
+			PrecipitationMM: s.PrecipitationMm,
 			WeatherCode:     &code,
 			CloudCoverPct:   val(s.GetCloudCoverPct()),
 			WindSpeedKmh:    val(s.GetWindSpeedKmh()),

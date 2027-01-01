@@ -13,11 +13,11 @@ import (
 var forecastFetchedAt = time.Date(2026, 9, 24, 7, 21, 0, 0, time.UTC)
 
 func TestForecastRequest(t *testing.T) {
-	s := NewForecastSource("http://replay.test/prakiraan-cuaca?")
+	s := NewForecastSource("http://replay.test/cuaca/")
 	if s.Name() != "bmkg-prakiraan" || s.ArchiveExt() != "json" {
 		t.Fatal(s.Name(), s.ArchiveExt())
 	}
-	if r := s.Request("32.73.01.1001"); r.URL != "http://replay.test/prakiraan-cuaca?adm4=32.73.01.1001" || r.MaxBytes == 0 {
+	if r := s.Request("32.73.01.1001"); r.URL != "http://replay.test/cuaca/32.73.01.1001" || r.MaxBytes == 0 {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -43,6 +43,9 @@ func TestParseForecastReal(t *testing.T) {
 			if i > 0 && !st.GetValidTime().AsTime().After(f.GetSteps()[i-1].GetValidTime().AsTime()) {
 				t.Fatalf("%s: langkah %d tidak urut", code, i)
 			}
+			if st.PrecipitationMm == nil {
+				t.Fatalf("%s: tp terisi tetapi curah hujan kosong di langkah %d", code, i)
+			}
 			if st.VisibilityM != nil {
 				t.Fatalf("%s: vs null harus kosong, dapat %v", code, st.GetVisibilityM())
 			}
@@ -64,6 +67,34 @@ func TestParseForecastReal(t *testing.T) {
 	}
 }
 
+// Payload asli 1 Jan 2027: BMKG tidak lagi mengirim tp. Prakiraan tetap
+// diterima dan curah hujannya kosong, bukan nol, termasuk di langkah yang
+// kode cuacanya hujan (ADR 0036).
+func TestParseForecastWithoutRain(t *testing.T) {
+	const code = "32.73.11.1004"
+	at := time.Date(2027, 1, 1, 15, 8, 30, 0, time.UTC)
+	ev, err := NewForecastSource(DefaultForecastURL).Parse(code, fixture(t, "prakiraan-"+code+"-tanpa-tp.json"), at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := ev.(*rawpb.ForecastEvent).Forecast()
+	if f.GetVillage() != "Balong Gede" || len(f.GetSteps()) != 17 || !f.GetAnalysisTime().AsTime().Equal(time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)) {
+		t.Fatalf("%v", f)
+	}
+	var rainy int
+	for i, st := range f.GetSteps() {
+		if st.PrecipitationMm != nil {
+			t.Fatalf("langkah %d: curah hujan %v, harus kosong", i, st.GetPrecipitationMm())
+		}
+		if st.GetWeatherCode() == 61 {
+			rainy++
+		}
+	}
+	if rainy != 2 {
+		t.Fatalf("%d langkah hujan ringan, harus 2", rainy)
+	}
+}
+
 func TestParseForecastErrors(t *testing.T) {
 	s := NewForecastSource(DefaultForecastURL)
 	real := string(fixture(t, "prakiraan-32.73.01.1001.json"))
@@ -80,6 +111,7 @@ func TestParseForecastErrors(t *testing.T) {
 		"waktu rusak": {"32.73.01.1001", strings.Replace(strings.Replace(real, `"datetime":"2026-09-24T07:00:00Z"`, `"datetime":"x"`, 1),
 			`"utc_datetime":"2026-09-24 07:00:00"`, `"utc_datetime":"y"`, 1), ErrStructure},
 		"analysis rusak":   {"32.73.01.1001", strings.Replace(real, `"analysis_date":"2026-09-24T00:00:00"`, `"analysis_date":"x"`, 1), ErrStructure},
+		"hujan negatif":    {"32.73.01.1001", strings.Replace(real, `"tp":0`, `"tp":-1`, 1), forecast.ErrInvalid},
 		"kelembapan > 100": {"32.73.01.1001", strings.Replace(real, `"hu":52`, `"hu":520`, 1), forecast.ErrInvalid},
 	} {
 		if _, err := s.Parse(c.code, []byte(c.body), forecastFetchedAt); !errors.Is(err, c.want) {

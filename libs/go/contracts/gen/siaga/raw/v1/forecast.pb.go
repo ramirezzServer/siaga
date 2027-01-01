@@ -154,7 +154,10 @@ type ForecastStep struct {
 	TemperatureC        float64                `protobuf:"fixed64,2,opt,name=temperature_c,json=temperatureC,proto3" json:"temperature_c,omitempty"`
 	RelativeHumidityPct float64                `protobuf:"fixed64,3,opt,name=relative_humidity_pct,json=relativeHumidityPct,proto3" json:"relative_humidity_pct,omitempty"`
 	CloudCoverPct       float64                `protobuf:"fixed64,4,opt,name=cloud_cover_pct,json=cloudCoverPct,proto3" json:"cloud_cover_pct,omitempty"`
-	PrecipitationMm     float64                `protobuf:"fixed64,5,opt,name=precipitation_mm,json=precipitationMm,proto3" json:"precipitation_mm,omitempty"`
+	// Akumulasi curah hujan selama langkah, bila sumber mengisinya. BMKG
+	// berhenti mengirim nilainya (tp) akhir 2026; kosong berarti tidak
+	// diketahui, bukan tidak hujan.
+	PrecipitationMm *float64 `protobuf:"fixed64,5,opt,name=precipitation_mm,json=precipitationMm,proto3,oneof" json:"precipitation_mm,omitempty"`
 	// Kode cuaca sumber (BMKG: 0 cerah, 1 cerah berawan, ..., 95 hujan petir).
 	WeatherCode   int32   `protobuf:"varint,6,opt,name=weather_code,json=weatherCode,proto3" json:"weather_code,omitempty"`
 	WeatherDesc   string  `protobuf:"bytes,7,opt,name=weather_desc,json=weatherDesc,proto3" json:"weather_desc,omitempty"`
@@ -229,8 +232,8 @@ func (x *ForecastStep) GetCloudCoverPct() float64 {
 }
 
 func (x *ForecastStep) GetPrecipitationMm() float64 {
-	if x != nil {
-		return x.PrecipitationMm
+	if x != nil && x.PrecipitationMm != nil {
+		return *x.PrecipitationMm
 	}
 	return 0
 }
@@ -308,14 +311,14 @@ const file_siaga_raw_v1_forecast_proto_rawDesc = "" +
 	"\blocation\x18\b \x01(\v2\x16.siaga.common.v1.PointR\blocation\x12?\n" +
 	"\ranalysis_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\fanalysisTime\x120\n" +
 	"\x05steps\x18\n" +
-	" \x03(\v2\x1a.siaga.raw.v1.ForecastStepR\x05steps\"\xac\x04\n" +
+	" \x03(\v2\x1a.siaga.raw.v1.ForecastStepR\x05steps\"\xc6\x04\n" +
 	"\fForecastStep\x129\n" +
 	"\n" +
 	"valid_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tvalidTime\x12#\n" +
 	"\rtemperature_c\x18\x02 \x01(\x01R\ftemperatureC\x122\n" +
 	"\x15relative_humidity_pct\x18\x03 \x01(\x01R\x13relativeHumidityPct\x12&\n" +
-	"\x0fcloud_cover_pct\x18\x04 \x01(\x01R\rcloudCoverPct\x12)\n" +
-	"\x10precipitation_mm\x18\x05 \x01(\x01R\x0fprecipitationMm\x12!\n" +
+	"\x0fcloud_cover_pct\x18\x04 \x01(\x01R\rcloudCoverPct\x12.\n" +
+	"\x10precipitation_mm\x18\x05 \x01(\x01H\x00R\x0fprecipitationMm\x88\x01\x01\x12!\n" +
 	"\fweather_code\x18\x06 \x01(\x05R\vweatherCode\x12!\n" +
 	"\fweather_desc\x18\a \x01(\tR\vweatherDesc\x12&\n" +
 	"\x0fweather_desc_en\x18\b \x01(\tR\rweatherDescEn\x12$\n" +
@@ -323,8 +326,9 @@ const file_siaga_raw_v1_forecast_proto_rawDesc = "" +
 	"\rwind_from_deg\x18\n" +
 	" \x01(\x01R\vwindFromDeg\x12\x1b\n" +
 	"\twind_from\x18\v \x01(\tR\bwindFrom\x12&\n" +
-	"\fvisibility_m\x18\f \x01(\x01H\x00R\vvisibilityM\x88\x01\x01\x12'\n" +
-	"\x0fvisibility_text\x18\r \x01(\tR\x0evisibilityTextB\x0f\n" +
+	"\fvisibility_m\x18\f \x01(\x01H\x01R\vvisibilityM\x88\x01\x01\x12'\n" +
+	"\x0fvisibility_text\x18\r \x01(\tR\x0evisibilityTextB\x13\n" +
+	"\x11_precipitation_mmB\x0f\n" +
 	"\r_visibility_mB\xbd\x01\n" +
 	"\x10com.siaga.raw.v1B\rForecastProtoP\x01ZHgithub.com/ramirezzServer/siaga/libs/go/contracts/gen/siaga/raw/v1;rawv1\xa2\x02\x03SRX\xaa\x02\fSiaga.Raw.V1\xca\x02\fSiaga\\Raw\\V1\xe2\x02\x18Siaga\\Raw\\V1\\GPBMetadata\xea\x02\x0eSiaga::Raw::V1b\x06proto3"
 

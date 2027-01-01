@@ -43,8 +43,8 @@ func TestDecodeRegionForecast(t *testing.T) {
 		Location: &commonv1.Point{Latitude: -6.9, Longitude: 107.61}, AnalysisTime: timestamppb.New(day),
 		Steps: []*rawv1.ForecastStep{{
 			ValidTime: timestamppb.New(day.Add(3 * time.Hour)), TemperatureC: 24, RelativeHumidityPct: 90,
-			CloudCoverPct: 100, PrecipitationMm: 2.5, WeatherCode: 61, WeatherDesc: "Hujan Ringan", WindSpeedKmh: 5, WindFromDeg: 270, VisibilityM: &vis,
-		}},
+			CloudCoverPct: 100, PrecipitationMm: pf(2.5), WeatherCode: 61, WeatherDesc: "Hujan Ringan", WindSpeedKmh: 5, WindFromDeg: 270, VisibilityM: &vis,
+		}, {ValidTime: timestamppb.New(day.Add(6 * time.Hour)), TemperatureC: 23, PrecipitationMm: pf(0)}, {ValidTime: timestamppb.New(day.Add(9 * time.Hour)), TemperatureC: 22}},
 	}
 	run, err := DecodeRegionForecast(marshal(t, m))
 	if err != nil {
@@ -57,6 +57,10 @@ func TestDecodeRegionForecast(t *testing.T) {
 	if run.Site.ID != "adm4:32.73.01.1001" || run.Site.Name != "Cihapit" || run.Model != series.ModelBMKG || !run.IssuedAt.Equal(day) ||
 		run.FetchedAt.Nanosecond() != 123456000 || *st.WeatherCode != 61 || *st.VisibilityM != 8000 || st.WindGustKmh != nil {
 		t.Fatalf("%+v", run)
+	}
+	// Nol berarti tidak hujan; kosong berarti sumber tidak mengisinya.
+	if *st.PrecipitationMM != 2.5 || run.Steps[1].PrecipitationMM == nil || *run.Steps[1].PrecipitationMM != 0 || run.Steps[2].PrecipitationMM != nil {
+		t.Fatalf("curah hujan: %+v", run.Steps)
 	}
 	m.Source = hazardv1.Source_SOURCE_USGS
 	if _, err := DecodeRegionForecast(marshal(t, m)); !errors.Is(err, series.ErrInvalid) {

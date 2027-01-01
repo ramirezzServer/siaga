@@ -16,8 +16,9 @@ import (
 )
 
 // DefaultForecastURL adalah API prakiraan cuaca BMKG per kelurahan/desa
-// (parameter adm4). Bisa diganti lewat konfigurasi untuk uji replay.
-const DefaultForecastURL = "https://api.bmkg.go.id/publik/prakiraan-cuaca"
+// (<alamat>/<kode adm4>; ADR 0036). Bisa diganti lewat konfigurasi untuk uji
+// replay.
+const DefaultForecastURL = "https://www.bmkg.go.id/publik/cuaca"
 
 // ErrRegionMismatch berarti BMKG menjawab untuk wilayah lain dari yang diminta.
 var ErrRegionMismatch = errors.New("prakiraan untuk wilayah lain")
@@ -32,7 +33,7 @@ type ForecastSource struct {
 
 // NewForecastSource membuat pembaca untuk endpoint prakiraan di baseURL.
 func NewForecastSource(baseURL string) *ForecastSource {
-	return &ForecastSource{url: strings.TrimRight(baseURL, "?")}
+	return &ForecastSource{url: strings.TrimRight(baseURL, "/")}
 }
 
 // Name adalah nama konektor.
@@ -43,7 +44,7 @@ func (s *ForecastSource) ArchiveExt() string { return "json" }
 
 // Request adalah permintaan prakiraan satu kode adm4.
 func (s *ForecastSource) Request(code string) ports.Request {
-	return ports.Request{URL: s.url + "?adm4=" + url.QueryEscape(code), Accept: "application/json", MaxBytes: maxForecast}
+	return ports.Request{URL: s.url + "/" + url.PathEscape(code), Accept: "application/json", MaxBytes: maxForecast}
 }
 
 type forecastDoc struct {
@@ -65,7 +66,8 @@ type forecastLocation struct {
 }
 
 // Angka wajib memakai pointer supaya null dari BMKG terdeteksi, bukan
-// diam-diam menjadi nol (suhu 0 °C di Bandung jelas salah).
+// diam-diam menjadi nol (suhu 0 °C di Bandung jelas salah). tp dan vs boleh
+// kosong: BMKG tidak lagi mengirim tp sejak akhir 2026 (ADR 0036).
 type forecastStepDoc struct {
 	Datetime      text     `json:"datetime"`
 	UTCDatetime   text     `json:"utc_datetime"`
@@ -169,7 +171,7 @@ func (d forecastStepDoc) toStep() (forecast.Step, time.Time, error) {
 		TemperatureC:    num("t", d.T),
 		HumidityPct:     num("hu", d.HU),
 		CloudCoverPct:   num("tcc", d.TCC),
-		PrecipitationMM: num("tp", d.TP),
+		PrecipitationMM: d.TP,
 		WeatherCode:     int(num("weather", d.Weather)),
 		WeatherDesc:     d.WeatherDesc.String(),
 		WeatherDescEN:   d.WeatherDescEN.String(),

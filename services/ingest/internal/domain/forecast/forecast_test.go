@@ -38,7 +38,7 @@ func TestValidAccepted(t *testing.T) {
 }
 
 func TestValidateRejects(t *testing.T) {
-	neg := -1.0
+	neg, inf := -1.0, math.Inf(1)
 	cases := map[string]func(*Forecast){
 		"kode bukan adm4":         func(f *Forecast) { f.RegionCode = "32.73.01" },
 		"titik di luar Indonesia": func(f *Forecast) { f.Latitude = 40 },
@@ -58,7 +58,8 @@ func TestValidateRejects(t *testing.T) {
 		"suhu mustahil":           func(f *Forecast) { f.Steps[0].TemperatureC = 80 },
 		"kelembapan > 100":        func(f *Forecast) { f.Steps[0].HumidityPct = 101 },
 		"awan negatif":            func(f *Forecast) { f.Steps[0].CloudCoverPct = -1 },
-		"hujan tak terhingga":     func(f *Forecast) { f.Steps[0].PrecipitationMM = math.Inf(1) },
+		"hujan tak terhingga":     func(f *Forecast) { f.Steps[0].PrecipitationMM = &inf },
+		"hujan negatif":           func(f *Forecast) { f.Steps[0].PrecipitationMM = &neg },
 		"angin negatif":           func(f *Forecast) { f.Steps[0].WindSpeedKmh = -3 },
 		"arah angin > 360":        func(f *Forecast) { f.Steps[0].WindFromDeg = 361 },
 		"jarak pandang negatif":   func(f *Forecast) { f.Steps[0].VisibilityM = &neg },

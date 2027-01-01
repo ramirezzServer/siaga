@@ -367,7 +367,7 @@ func checkSeries(ctx context.Context, t *testing.T, js jetstream.JetStream, dbUR
 	for h := range 3 {
 		bmkg.Steps = append(bmkg.Steps, &rawv1.ForecastStep{
 			ValidTime:    timestamppb.New(now.Add(time.Duration(3*h) * time.Hour)),
-			TemperatureC: 24, RelativeHumidityPct: 90, CloudCoverPct: 100, PrecipitationMm: 1.2, WeatherCode: 61, WindSpeedKmh: 5, WindFromDeg: 270,
+			TemperatureC: 24, RelativeHumidityPct: 90, CloudCoverPct: 100, PrecipitationMm: pf(1.2), WeatherCode: 61, WindSpeedKmh: 5, WindFromDeg: 270,
 		})
 	}
 	grid := &rawv1.ModelSite{

@@ -33,7 +33,10 @@ message ForecastStep {
   double temperature_c = 2;
   double relative_humidity_pct = 3;
   double cloud_cover_pct = 4;
-  double precipitation_mm = 5;
+  // Akumulasi curah hujan selama langkah, bila sumber mengisinya. BMKG
+  // berhenti mengirim nilainya (tp) akhir 2026; kosong berarti tidak
+  // diketahui, bukan tidak hujan.
+  optional double precipitation_mm = 5;
   // Kode cuaca sumber (BMKG: 0 cerah, 1 cerah berawan, ..., 95 hujan petir).
   int32 weather_code = 6;
   string weather_desc = 7;

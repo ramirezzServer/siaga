@@ -38,7 +38,7 @@ type Step struct {
 	TemperatureC    float64
 	HumidityPct     float64
 	CloudCoverPct   float64
-	PrecipitationMM float64
+	PrecipitationMM *float64 // nil bila sumber tidak mengisi; bukan berarti nol
 	WeatherCode     int
 	WeatherDesc     string
 	WeatherDescEN   string
@@ -127,13 +127,15 @@ func (s Step) validate(analysis time.Time) error {
 		{"suhu", s.TemperatureC, -20, 50},
 		{"kelembapan", s.HumidityPct, 0, 100},
 		{"tutupan awan", s.CloudCoverPct, 0, 100},
-		{"curah hujan", s.PrecipitationMM, 0, 500},
 		{"kecepatan angin", s.WindSpeedKmh, 0, 400},
 		{"arah angin", s.WindFromDeg, 0, 360},
 	} {
 		if !inRange(v.v, v.lo, v.hi) {
 			bad("%s %v di luar %v..%v", v.name, v.v, v.lo, v.hi)
 		}
+	}
+	if s.PrecipitationMM != nil && !inRange(*s.PrecipitationMM, 0, 500) {
+		bad("curah hujan %v di luar 0..500", *s.PrecipitationMM)
 	}
 	if s.VisibilityM != nil && !inRange(*s.VisibilityM, 0, 1_000_000) {
 		bad("jarak pandang %v m tidak masuk akal", *s.VisibilityM)
