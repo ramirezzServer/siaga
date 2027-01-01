@@ -16,7 +16,7 @@ export type Citra = "satelit" | "lukisan";
 export const EOX = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2023_3857/default/g";
 const OSM = "https://tiles.openfreemap.org";
 export const ALAMAT_OSM = `${OSM}/planet`;
-const KETINGGIAN = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
+export const KETINGGIAN = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
 
 type Koordinat = [number, number][];
 
@@ -74,7 +74,9 @@ interface Palet {
   utama: JauhDekat;
   tol: JauhDekat;
   tepiJalan: JauhDekat;
-  gedung: readonly [string, string, string, string];
+  /** Denah bangunan sebelum bentuk 3D-nya muncul. */
+  gedung: string;
+  garisJalan: string;
   teks: string;
   halo: string;
   teksAir: string;
@@ -90,14 +92,13 @@ function palet(tema: Tema, citra: Citra): Palet {
       hutan: siang ? "#3f6b48" : "#12352f",
       taman: siang ? "#6d9a68" : "#1a4a3f",
       air: siang ? "#2c5f86" : "#0f3d74",
-      jalan: siang ? ["#ffffff", "#5d6980"] : ["#a9bfe8", "#6d8bcb"],
-      utama: siang ? ["#ffffff", "#5d6980"] : ["#a9bfe8", "#9db6ea"],
-      tol: siang ? ["#dbe8ff", "#8796b3"] : ["#d5e3ff", "#bfd2fa"],
-      tepiJalan: siang ? ["#33456b", "#dfe6f2"] : ["#060f24", "#060f24"],
+      jalan: siang ? ["#ffffff", "#676c76"] : ["#a9bfe8", "#6d8bcb"],
+      utama: siang ? ["#ffffff", "#676c76"] : ["#a9bfe8", "#9db6ea"],
+      tol: siang ? ["#e6edf8", "#878d99"] : ["#d5e3ff", "#bfd2fa"],
+      tepiJalan: siang ? ["#33456b", "#c9cdd3"] : ["#060f24", "#060f24"],
       // Malam: atap abu-abu gelap dan jalan terang, seperti kota berlampu jalan.
-      gedung: siang
-        ? ["#dfe3ea", "#eef1f6", "#cfd9ea", "#a9bbd8"]
-        : ["#525d75", "#727e97", "#98a4bd", "#c3cde0"],
+      gedung: siang ? "#d3c8bf" : "#525d75",
+      garisJalan: siang ? "#eef1f6" : "#e3ecff",
       teks: "#ffffff",
       halo: "#0b1a3a",
       teksAir: "#d9ecff",
@@ -112,7 +113,8 @@ function palet(tema: Tema, citra: Citra): Palet {
     utama: siang ? ["#ffffff", "#ffffff"] : [l.darat[5], l.laut[2]],
     tol: siang ? ["#ffffff", "#ffffff"] : [l.darat[7], l.laut[4]],
     tepiJalan: siang ? [l.darat[5], l.darat[5]] : [l.laut[1], l.darat[5]],
-    gedung: [l.darat[2], l.darat[3], l.darat[4], l.darat[6]],
+    gedung: l.darat[4],
+    garisJalan: siang ? l.darat[5] : l.darat[7],
     teks: siang ? "#0b1a3a" : "#ffffff",
     halo: siang ? "#ffffff" : "#081b45",
     teksAir: siang ? "#17439b" : "#cfe6ff",
@@ -141,7 +143,7 @@ const jalan: readonly {
 
 const dekati = ([jauh, dekat]: JauhDekat) => lurus(13, jauh, 14.8, dekat);
 
-function lapisanJalan(p: Palet, satelit: boolean): LayerSpecification[] {
+function lapisanJalan(p: Palet, satelit: boolean, siang: boolean): LayerSpecification[] {
   const tata = { "line-cap": "round", "line-join": "round" } as const;
   const dasar = {
     type: "line",
@@ -185,12 +187,25 @@ function lapisanJalan(p: Palet, satelit: boolean): LayerSpecification[] {
     filter: ["in", ["get", "class"], ["literal", ["rail", "transit"]]],
     layout: {},
     paint: {
-      "line-color": satelit ? "#c9d4ea" : p.tepiJalan[0],
+      "line-color": satelit ? (siang ? "#4c5058" : "#5b6e9c") : p.tepiJalan[0],
       "line-width": zum(11, 0.8, 18, 5),
-      "line-dasharray": [3, 1.6],
+      "line-dasharray": [0.5, 0.35],
     },
   };
-  return [...tepi, rel, ...isi];
+  const tengah: LayerSpecification = {
+    ...dasar,
+    id: "jalan-garis-tengah",
+    minzoom: 15.5,
+    filter: ["all", saring(["primary", "secondary", "tertiary"]), ["!=", ["get", "ramp"], 1]],
+    layout: {},
+    paint: {
+      "line-color": p.garisJalan,
+      "line-width": zum(15.5, 0.6, 19, 2.6),
+      "line-dasharray": [8, 7],
+      "line-opacity": lurus(15.5, 0, 16.2, 0.7),
+    },
+  };
+  return [...tepi, rel, ...isi, tengah];
 }
 
 const TEGAK = ["Noto Sans Regular"];
@@ -255,6 +270,16 @@ function lapisanNama(p: Palet): LayerSpecification[] {
       source: "osm",
       "source-layer": "transportation_name",
       minzoom: 13,
+      // Nama yang mengikuti garis dihitung ulang tiap bingkai di CPU; gang menunggu dekat.
+      filter: [
+        "step",
+        ["zoom"],
+        ["in", ["get", "class"], ["literal", ["motorway", "trunk", "primary", "secondary"]]],
+        15,
+        ["!", ["in", ["get", "class"], ["literal", ["minor", "service", "path", "track"]]]],
+        16.3,
+        true,
+      ],
       layout: {
         "symbol-placement": "line",
         "symbol-spacing": 360,
@@ -387,7 +412,8 @@ export function gayaKota(k: KeadaanKota): StyleSpecification {
     tiles: [KETINGGIAN],
     encoding: "terrarium",
     tileSize: 256,
-    maxzoom: 14,
+    // Data aslinya ±30 m per piksel, setara zoom 12; di atas itu hanya unduhan tambahan.
+    maxzoom: 12,
   };
   const isi = (id: string, layer: string, filter: ExpressionSpecification, warna: string) =>
     ({
@@ -399,10 +425,9 @@ export function gayaKota(k: KeadaanKota): StyleSpecification {
       paint: {
         "fill-color": warna,
         // Citra 10 m per piksel mulai kabur di zoom 14; isian vektor mengambil alih perlahan.
-        "fill-opacity": satelit ? lurus(13, 0, 15.5, 0.55) : 0.9,
+        "fill-opacity": satelit ? lurus(13, 0, 15.5, 0.3) : 0.9,
       },
     }) satisfies LayerSpecification;
-  const tinggi: ExpressionSpecification = ["coalesce", ["get", "render_height"], 5];
 
   const layers: LayerSpecification[] = [
     // Di atas medan, MapLibre menyimpan gambar lapisan per ubin dan hanya memperbaruinya bila
@@ -419,7 +444,7 @@ export function gayaKota(k: KeadaanKota): StyleSpecification {
               "raster-opacity": siang ? lurus(13.5, 1, 16.5, 0.45) : lurus(11, 0.8, 16.5, 0.35),
               "raster-saturation": siang ? 0.06 : -0.55,
               "raster-brightness-max": siang ? 0.92 : 0.5,
-              "raster-fade-duration": 250,
+              "raster-fade-duration": 0,
             },
           } satisfies LayerSpecification,
         ]
@@ -435,8 +460,9 @@ export function gayaKota(k: KeadaanKota): StyleSpecification {
       id: "bayang-medan",
       type: "hillshade",
       source: "ketinggian-bayang",
+      maxzoom: 13.5,
       paint: {
-        "hillshade-exaggeration": lurus(10, satelit ? 0.3 : 0.42, 15, 0.12),
+        "hillshade-exaggeration": lurus(10, satelit ? 0.3 : 0.42, 13.5, 0),
         "hillshade-shadow-color": siang ? "#17305f" : "#030a1c",
         "hillshade-highlight-color": siang ? "#ffffff" : "#5b7cc0",
         "hillshade-accent-color": siang ? "#3c5c9e" : "#081b45",
@@ -483,7 +509,7 @@ export function gayaKota(k: KeadaanKota): StyleSpecification {
       source: "area",
       paint: { "line-color": ["get", "warna"], "line-width": 3 },
     },
-    ...lapisanJalan(p, satelit),
+    ...lapisanJalan(p, satelit, siang),
     ...lapisanSungaiNaik(k),
     {
       id: "batas-wilayah",
@@ -510,53 +536,52 @@ export function gayaKota(k: KeadaanKota): StyleSpecification {
       source: "osm",
       "source-layer": "building",
       minzoom: 13,
-      ...(k.ringan ? {} : { maxzoom: 15 }),
+      ...(k.ringan ? {} : { maxzoom: 15.2 }),
       paint: {
-        "fill-color": p.gedung[1],
-        "fill-opacity": lurus(13, 0.3, 14, 0.85),
+        "fill-color": p.gedung,
+        "fill-opacity": k.ringan ? lurus(13, 0.3, 14, 0.85) : lurus(13, 0.3, 14, 0.85, 15.2, 0),
       },
     },
     ...(k.ringan
       ? []
       : [
           {
-            id: "bangunan",
-            type: "fill-extrusion",
+            // Bayangan rumah satu-dua lantai dari matahari barat laut, searah bayangan medan.
+            id: "bangunan-bayang",
+            type: "fill",
             source: "osm",
             "source-layer": "building",
-            minzoom: 14,
+            minzoom: 14.4,
             filter: ["!=", ["get", "hide_3d"], true],
             paint: {
-              "fill-extrusion-color": [
+              "fill-color": siang ? "#1b2436" : "#02060f",
+              "fill-opacity": lurus(14.4, 0, 15.2, siang ? 0.42 : 0.55),
+              "fill-translate": [
                 "interpolate",
-                ["linear"],
-                tinggi,
-                4,
-                p.gedung[0],
-                12,
-                p.gedung[1],
-                30,
-                p.gedung[2],
-                90,
-                p.gedung[3],
+                ["exponential", 2],
+                ["zoom"],
+                15,
+                ["literal", [1.1, 0.9]],
+                19,
+                ["literal", [17, 14]],
               ],
-              // Bangunan tumbuh dari tanah selagi peta didekati.
-              "fill-extrusion-height": lurus(14, 0, 15, tinggi),
-              "fill-extrusion-base": lurus(14, 0, 15, [
-                "coalesce",
-                ["get", "render_min_height"],
-                0,
-              ]),
-              "fill-extrusion-opacity": 0.95,
-              "fill-extrusion-vertical-gradient": true,
+              "fill-translate-anchor": "map",
             },
           } satisfies LayerSpecification,
         ]),
     ...lapisanNama(p),
   ];
 
+  // Sumber kosong tetap dihitung MapLibre tiap bingkai, jadi dipasang hanya bila ada isinya.
+  const ada = (l: LayerSpecification) =>
+    !("source" in l) ||
+    (l.source === "area" ? k.area.length > 0 : l.source !== "radius" || k.radius.length > 0);
+
   return {
     version: 8,
+    // Gambar lapisan di atas medan disimpan per ubin; warna yang masih bertransisi akan
+    // tersimpan setengah jalan (jalan tetap berwarna malam setelah pindah ke siang).
+    transition: { duration: 0, delay: 0 },
     glyphs: `${OSM}/fonts/{fontstack}/{range}.pbf`,
     light: { anchor: "map", position: [1.3, 315, 38], intensity: siang ? 0.38 : 0.4 },
     sky: {
@@ -584,9 +609,9 @@ export function gayaKota(k: KeadaanKota): StyleSpecification {
             },
           }
         : {}),
-      area: { type: "geojson", data: bahaya.area },
-      radius: { type: "geojson", data: bahaya.radius },
+      ...(k.area.length > 0 ? { area: { type: "geojson" as const, data: bahaya.area } } : {}),
+      ...(k.radius.length > 0 ? { radius: { type: "geojson" as const, data: bahaya.radius } } : {}),
     },
-    layers,
+    layers: layers.filter(ada),
   };
 }

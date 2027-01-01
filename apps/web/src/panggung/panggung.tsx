@@ -17,6 +17,7 @@ import type { Citra } from "@/kota/gaya";
 import type { PetaKota } from "@/kota/kota";
 import { useJalur } from "@/lib/tautan";
 import type { Adegan, Jangkar, Mutu } from "@/relief/adegan";
+import { kePeta } from "@/relief/geo";
 import { muatWilayah, type Wilayah } from "@/relief/data";
 
 import { Atribusi } from "./atribusi";
@@ -47,6 +48,8 @@ export function usePanggung(): IsiPanggung {
   if (!isi) throw new Error("usePanggung dipakai di luar Panggung");
   return isi;
 }
+
+const poseHangat = { ...kePeta(-6.9175, 107.6098), jarak: 9, azimut: 0, miring: 0.9 };
 
 const simpan = (kunci: string, nilai: string) => {
   try {
@@ -167,6 +170,7 @@ export function Panggung({ children }: { children: ReactNode }) {
     adegan.setCitra(foto);
   }, [foto, adegan]);
 
+  const ringan = mutuNyata === "ringan";
   // Peta kota hanya diunduh saat kamera mulai mendekat.
   useEffect(() => {
     const el = kotaRef.current;
@@ -189,7 +193,16 @@ export function Panggung({ children }: { children: ReactNode }) {
       const mulai = async () => {
         const { PetaKota: Kelas } = await import("@/kota/kota");
         if (batal) return;
-        kota = new Kelas(el, adegan.keadaanKota, adegan.pose, adegan.pikselRatio, gagal);
+        // Dibuka di Bandung bila belum ada tujuan, supaya shader dan ubin pertamanya siap.
+        const pose = adegan.pose.jarak < 420 ? adegan.pose : poseHangat;
+        kota = new Kelas(
+          el,
+          adegan.keadaanKota,
+          pose,
+          adegan.pikselRatio,
+          adegan.tanpaGerak,
+          gagal,
+        );
         adegan.setKota(kota);
       };
       mulai().catch(gagal);
@@ -199,10 +212,19 @@ export function Panggung({ children }: { children: ReactNode }) {
       adegan.onDekat = undefined;
       lepas();
     };
-  }, [adegan]);
+    // Peta ringan dan rinci disusun berbeda sejak awal, jadi dibuat ulang saat berganti.
+  }, [adegan, ringan]);
   useEffect(() => {
-    adegan?.setKotaMungkin(interaktif);
-  }, [adegan, interaktif]);
+    if (!adegan) return;
+    adegan.setKotaMungkin(interaktif);
+    if (!interaktif || mutuNyata === "ringan") return;
+    const t = setTimeout(() => {
+      adegan.siapkanKota();
+    }, 2600);
+    return () => {
+      clearTimeout(t);
+    };
+  }, [adegan, interaktif, mutuNyata]);
 
   // Turun satu tingkat saat perangkat tidak sanggup, kecuali pengguna memilih sendiri.
   useEffect(() => {

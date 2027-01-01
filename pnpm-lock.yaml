@@ -53,12 +53,18 @@ importers:
       '@fontsource-variable/archivo':
         specifier: 6.0.3
         version: 6.0.3
+      '@mapbox/vector-tile':
+        specifier: 3.0.0
+        version: 3.0.0
       '@siaga/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
       '@siaga/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      earcut:
+        specifier: 3.3.0
+        version: 3.3.0
       maplibre-gl:
         specifier: 6.23.1
         version: 6.23.1(@types/react@19.3.4)(react@19.3.1)
@@ -68,6 +74,9 @@ importers:
       next:
         specifier: 16.5.3
         version: 16.5.3(@opentelemetry/api@1.10.0)(@types/node@24.10.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      pbf:
+        specifier: 5.2.1
+        version: 5.2.1
       react:
         specifier: 19.3.1
         version: 19.3.1

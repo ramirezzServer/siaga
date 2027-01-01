@@ -3,9 +3,17 @@ import { Map as PetaMapLibre, setWorkerUrl } from "maplibre-gl";
 import { keLatLon, kePeta, type Titik } from "@/relief/geo";
 import { FOV, keKameraKota, type Pose } from "@/relief/kamera";
 
+import { LapisanBangunan, type RupaBangunan } from "./bangunan";
 import { ALAMAT_OSM, gayaKota, type KeadaanKota } from "./gaya";
 
 setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href);
+
+const rupa = (k: KeadaanKota): RupaBangunan => ({
+  malam: k.tema === "malam",
+  kertas:
+    k.citra === "satelit" ? undefined : k.tema === "siang" ? [0.9, 0.94, 1] : [0.4, 0.55, 0.86],
+  pohon: true,
+});
 
 /**
  * Peta skala kota: jalan dan bangunan OpenStreetMap di atas medan dan citra yang sama
@@ -16,12 +24,14 @@ export class PetaKota {
   private pasang = 0;
   private basi = true;
   private terakhir = "";
+  private readonly bangunan: LapisanBangunan | undefined;
 
   constructor(
     private readonly wadah: HTMLElement,
     private keadaan: KeadaanKota,
     pose: Pose,
-    pikselRatio: number,
+    piksel: number,
+    tenang: boolean,
     gagal: () => void,
   ) {
     this.peta = new PetaMapLibre({
@@ -31,15 +41,36 @@ export class PetaKota {
       attributionControl: false,
       maxPitch: 80,
       maxZoom: 19,
-      pixelRatio: pikselRatio,
-      fadeDuration: 180,
-      canvasContextAttributes: { antialias: !keadaan.ringan },
+      pixelRatio: piksel,
+      // Saat zoom cepat ubin di tengah jalan tetap diselesaikan, jadi tidak ada petak kosong.
+      cancelPendingTileRequestsWhileZooming: false,
+      maxTileCacheZoomLevels: 8,
+      fadeDuration: 300,
+      canvasContextAttributes: {
+        powerPreference: "high-performance",
+        // Di layar rapat tepinya sudah halus; MSAA hanya memberatkan GPU terpadu.
+        antialias: !keadaan.ringan && piksel < 1.4,
+      },
       ...keKameraKota(pose, wadah.clientHeight || 1),
     });
     this.peta.setVerticalFieldOfView(FOV);
     // Kanvasnya hanya gambar; kendali dan nama untuk pembaca layar ada di kanvas relief.
     this.peta.getCanvas().tabIndex = -1;
     this.peta.getCanvas().setAttribute("aria-hidden", "true");
+    if (!keadaan.ringan) {
+      this.bangunan = new LapisanBangunan(rupa(keadaan), tenang);
+      this.peta.on("style.load", () => {
+        this.pasangBangunan();
+      });
+    }
+    // Bawaannya 128 x 128 petak per ubin, jauh lebih rapat dari data ketinggian 30 m. Diatur
+    // sebelum bingkai pertama karena jaringnya disimpan.
+    const ringankanMedan = () => {
+      const medan = this.peta.terrain as { meshSize: number } | null;
+      if (medan) medan.meshSize = 40;
+    };
+    this.peta.on("terrain", ringankanMedan);
+    this.peta.on("style.load", ringankanMedan);
     this.peta.on("render", () => {
       this.basi = false;
     });
@@ -58,7 +89,14 @@ export class PetaKota {
     clearTimeout(this.pasang);
     this.pasang = window.setTimeout(() => {
       this.peta.setStyle(gayaKota(this.keadaan));
+      this.bangunan?.setRupa(rupa(this.keadaan));
+      this.pasangBangunan();
     }, 0);
+  }
+
+  private pasangBangunan(): void {
+    if (!this.bangunan || this.keadaan.ringan || !this.peta.style._loaded) return;
+    if (!this.peta.getLayer(this.bangunan.id)) this.peta.addLayer(this.bangunan, "nama-air");
   }
 
   setPiksel(rasio: number): void {

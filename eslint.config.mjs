@@ -41,7 +41,7 @@ export default tseslint.config(
   {
     // Larik tipe (Float32Array dan kawan-kawan) diindeks dengan batas yang dihitung di tempat;
     // `noUncheckedIndexedAccess` memaksa pengecekan undefined di dalam loop per piksel.
-    files: ["apps/web/src/relief/**"],
+    files: ["apps/web/src/relief/**", "apps/web/src/kota/ubin.ts"],
     rules: { "@typescript-eslint/no-non-null-assertion": "off" },
   },
   {

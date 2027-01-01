@@ -207,6 +207,8 @@ export class Adegan {
   private kotaKuat = 0;
   private kotaIkut = 0;
   private jedaUkur = 0;
+  private tunda = 0;
+  private arusJalan = false;
 
   /** Dipanggil sekali saat kamera menuju skala kota, supaya petanya sempat dimuat. */
   onDekat: (() => void) | undefined;
@@ -797,6 +799,13 @@ export class Adegan {
     this.gambarUlang();
   }
 
+  /** Memuat peta kota sebelum dibutuhkan, selagi peta diam. */
+  siapkanKota(): void {
+    if (!this.kotaMungkin || this.kotaDiminta) return;
+    this.kotaDiminta = true;
+    this.onDekat?.();
+  }
+
   setKota(kota: PetaKota | undefined): void {
     this.kota = kota;
     this.kotaDiminta = kota !== undefined;
@@ -821,6 +830,10 @@ export class Adegan {
 
   private kabariKota(): void {
     this.kota?.ubah(this.keadaanKota);
+  }
+
+  get tanpaGerak(): boolean {
+    return this.tenang;
   }
 
   get pikselRatio(): number {
@@ -1112,6 +1125,10 @@ export class Adegan {
 
   gambarUlang(): void {
     this.perlu = 2;
+    if (this.tunda !== 0) {
+      clearTimeout(this.tunda);
+      this.tunda = 0;
+    }
     if (this.rangka === 0 && this.aktif) {
       this.terakhir = 0;
       this.rangka = requestAnimationFrame(this.bingkai);
@@ -1124,17 +1141,22 @@ export class Adegan {
     if (aktif) this.gambarUlang();
     else {
       cancelAnimationFrame(this.rangka);
-      this.rangka = 0;
+      clearTimeout(this.tunda);
+      this.rangka = this.tunda = 0;
     }
   }
 
   private readonly bingkai = (ms: number): void => {
     this.rangka = 0;
-    const mentah = this.terakhir === 0 ? 1 / 60 : (ms - this.terakhir) / 1000;
+    // Bingkai pertama setelah jeda: selisihnya bukan ukuran laju GPU.
+    const mentah =
+      this.terakhir === 0 ? (this.arusJalan ? 1 / 30 : 1 / 60) : (ms - this.terakhir) / 1000;
+    const jeda = this.terakhir === 0;
+    this.arusJalan = false;
     this.terakhir = ms;
     const dt = Math.min(0.05, mentah);
     this.jam += dt;
-    this.ukurLaju(mentah);
+    if (!jeda) this.ukurLaju(mentah);
 
     const sebelum = this.kini;
     if (this.terbang) {
@@ -1226,8 +1248,16 @@ export class Adegan {
     if (this.relief && !tertutup) this.renderer.render(this.adegan, this.kamera);
     if (this.perlu > 0) this.perlu--;
 
-    if (bergerak || berarus || this.perlu > 0) this.rangka = requestAnimationFrame(this.bingkai);
-    else this.terakhir = 0;
+    if (bergerak || this.perlu > 0) this.rangka = requestAnimationFrame(this.bingkai);
+    else if (berarus) {
+      // Arus sungai dan hujan cukup 30 kali per detik; layar 165 Hz tidak perlu diikuti.
+      this.terakhir = 0;
+      this.tunda = window.setTimeout(() => {
+        this.tunda = 0;
+        this.arusJalan = true;
+        this.rangka = requestAnimationFrame(this.bingkai);
+      }, 24);
+    } else this.terakhir = 0;
   };
 
   /** Menyamakan tinggi relief dan garis di atasnya dengan jarak pandang. */
