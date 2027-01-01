@@ -18,4 +18,4 @@ Tanggal: 2027-01-02 · Status: diterima
 - Gempa jauh di luar lembar peta (±100 km dari tepinya) tidak ditampilkan.
 - Kejadian baru dari siaran merambat di peta tanpa memindahkan kamera pengguna.
 - Lubang di dalam poligon peringatan cuaca diabaikan saat digambar.
-- Nama kelurahan di bawah kursor masih dari titik tengah terdekat; terjemahan Inggris (F30) belum ada. Keduanya di 2e-3.
+- Nama kelurahan di bawah kursor masih dari titik tengah terdekat; terjemahan Inggris (F30) belum ada. Keduanya di 2e-4.

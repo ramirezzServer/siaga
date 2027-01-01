@@ -2,7 +2,7 @@
 
 Dokumen ini adalah titik lanjut untuk sesi kerja berikutnya, termasuk chat baru dengan asisten AI. Perbarui setiap akhir sesi.
 
-## Status: Fase 2, irisan 2e-2 (web tersambung data, ADR 0042); berikutnya 2e-3 (next-intl, batas kelurahan), lalu 2f
+## Status: Fase 2, irisan 2e-3 (peta tanpa WebGL, anggaran JS); berikutnya 2e-4 (next-intl, batas kelurahan), lalu sisa 2f dan 2g
 
 Fase 0 sampai 1e-3c-3 ter-commit dan terverifikasi, termasuk fix dokumen CAP basi (ADR 0028), lalu gerbang 1f: **1f-1** demo Fase 1 (12 jam Compose lite, lulus) dan **1f-2** profil full k3d dari kondisi bersih (semua pod Ready, pipa data jalan di cluster, pemakaian RAM terukur). Rencana Fase 2 ada di dokumen proyek "SIAGA — Rencana Fase 2" (irisan 2a–2h, ADR 0029 untuk core-api publik read-only). Replay penuh arsip CAP menemukan dokumen basi (file CAP belum ditimpa saat entri RSS baru muncul) yang membuat Poller menerbitkan ulang pesan lama dan melewatkan pesan baru; dua peringatan Jawa Barat (27 Sep, 20 Okt) hilang karenanya. Fase 1e dipecah: **1e-1** arsip Garage + replay, **1e-2a** OpenTelemetry + dashboard, **1e-2b** deploy (**1e-2b-1** image + CI + manifest, **1e-2b-2** Garage dan Collector di cluster, SOPS, default deny, **1e-2b-3** retensi dan backup arsip), **1e-3** backfill + kalibrasi. 1e-3 dipecah lagi: **1e-3a** pengisian ulang OpenAQ, replay prakiraan BMKG + OpenAQ, peta pemeriksaan titik sungai, **1e-3b** reanalisis GloFAS → ambang banjir → `hazard.flood.*` (**1e-3b-1** pemilihan sel dari reanalisis; **1e-3b-2a** alat ambang banjir dan ambang indeks hujan 7 sub-DAS; **1e-3b-2b** konektor hujan sub-DAS, ambang di geo-processor, `hazard.flood.*`), **1e-3c** dipecah (ADR 0023): **1e-3c-1a** arsip FIRMS dan laporan kalibrasi titik api, **1e-3c-1b** saringan dan aturan terpilih, `hazard.fire.*`, **1e-3c-2** set berlabel T4 dan radius dirasakan (ADR 0024: **1e-3c-2a** alat dan set berlabel T4 dari ISC Bulletin; **1e-3c-2c** keputusan ambang, ADR 0025; **1e-3c-2b** radius dirasakan, ADR 0026), **1e-3c-3** replay CAP.
 
@@ -11,6 +11,16 @@ Irisan 2a dipecah: **2a-1** kontrak dan core-api baca publik (selesai, `0d4d20e`
 Irisan 2b dipecah: **2b-1** fungsi tile, Martin di Compose, keputusan basemap (di-push `28503b0`, CI hijau, `make tiles-smoke` lulus di WSL), **2b-2** Martin di cluster (manifest, NetworkPolicy, Ingress `tiles.siaga.localhost`, metrik ke Collector dan dashboard, uji beban k6; di-push `ce12203`, CI hijau, terverifikasi di cluster 21 Des), ditambah `ingest -streams` untuk cluster tanpa ingest.
 
 Irisan 2c dipecah: **2c-1** layanan, protokol, dan test (di-push `9ed4fac`, CI hijau, jalan di WSL 1 Jan), **2c-2** gateway di cluster (manifest, NetworkPolicy, Ingress `rt.siaga.localhost`, Tilt, baris dashboard, uji beban k6 5.000 koneksi; di-push `1d78e9a`, terverifikasi di cluster 1 Jan).
+
+### Fase 2e-3: peta tanpa WebGL dan anggaran JS
+
+- Tanpa WebGL, peta SVG kini menampilkan penanda, area cuaca, ruas sungai, dan radius gempa terpilih (`panggung/peta-datar.tsx`); letaknya dihitung CSS dari `--datar-satuan`.
+- Fitur motion dimuat belakangan (`LazyMotion`, `panggung/fitur-gerak.ts`). Pakai `m.div` dari `motion/react-m`, bukan `motion.div`; mode `strict` melempar galat bila keliru.
+- JS awal beranda turun dari 213 ke 191 KB gzip, dijaga di CI oleh `apps/web/scripts/anggaran-js.mjs`.
+- axe-core (WCAG 2.2 AA) di beranda, peta, dan rincian, lebar dan sempit: satu temuan tersisa, penanda yang bertumpuk di layar sempit. Kejadiannya tetap bisa dipilih dari daftar.
+- Web juga sudah diuji terhadap core-api asli yang pembaca databasenya diganti data uji: semua respons terbaca benar.
+
+Untuk 2e-4: next-intl id/en (judul kejadian dari backend berbahasa Indonesia, jadi versi Inggrisnya perlu disusun dari data terstruktur); batas kelurahan untuk nama di bawah kursor (`kelurahan.json` perlu kode wilayah, bangun ulang dari database).
 
 ### Fase 2e-2: web tersambung data
 
@@ -23,9 +33,7 @@ Keputusan lengkap di ADR 0042. Urutan menjalankan: `make up`, `make geo`, `make 
 | Terdampak | `data/terdampak.ts`: daftar kelurahan dari core-api                                          |
 | Halaman   | `/kejadian/{id}` dirender server; `make core` dan `make realtime` kini mengizinkan port 3100 |
 
-Terverifikasi di workspace asisten dengan **server tiruan** sesuai kontrak (feed, rincian, siaran kejadian baru, core-api mati, layar 390 piksel). **Belum diuji dengan core-api dan gateway sungguhan.**
-
-Untuk 2e-3: next-intl id/en; batas kelurahan untuk nama di bawah kursor; penanda di peta SVG tanpa WebGL.
+Terverifikasi di workspace asisten dengan **server tiruan** sesuai kontrak (feed, rincian, siaran kejadian baru, core-api mati, layar 390 piksel). **Belum diuji dengan database dan gateway sungguhan.**
 
 ### Fase 2e-1b: bangunan, pohon, dan kelancaran
 
