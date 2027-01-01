@@ -52,8 +52,12 @@ publish() {
   done
   echo "tersambung: $n dari $CONNECTIONS; menerbitkan $EVENTS kejadian uji" >&2
   # HazardExpired{hazard_id}: tag 0x0a, panjang 32 (spasi), lalu 32 karakter.
-  kubectl -n siaga exec deploy/nats-box -- nats --server nats://nats:4222 \
-    pub hazard.quake.expired $'\n uji-beban-k6-{{.UnixNano}}' --count "$EVENTS" --sleep 1s </dev/null >/dev/null 2>&1 ||
+  # Satu proses per kejadian, bukan --count --sleep: nats CLI 0.5 mengisi
+  # {{.UnixNano}} sebelum jedanya, sehingga latensi terbaca 1 detik lebih lama.
+  # shellcheck disable=SC2016 # $1 dan $2 milik sh di dalam nats-box
+  kubectl -n siaga exec deploy/nats-box -- sh -ec \
+    'i=0; while [ "$i" -lt "$1" ]; do nats --server nats://nats:4222 pub hazard.quake.expired "$2"; i=$((i + 1)); sleep 1; done' \
+    _ "$EVENTS" $'\n uji-beban-k6-{{.UnixNano}}' </dev/null >/dev/null 2>&1 ||
     echo "GAGAL menerbitkan kejadian uji lewat nats-box" >&2
 }
 
