@@ -122,8 +122,8 @@ func (s *SeriesStore) SaveHotspot(ctx context.Context, d hotspot.Detection) (res
 	return res, nil
 }
 
-// save menulis titik, deret, dan langkah dalam satu transaksi. rows adalah
-// array sejajar untuk parameter $4 dan seterusnya dari query langkah.
+// save menulis titik, deret, dan langkah (lihat saveWith). rows adalah array
+// sejajar untuk parameter $4 dan seterusnya dari query langkah.
 func (s *SeriesStore) save(ctx context.Context, run series.Run, upsertRows string, rows ...any) (ports.SeriesResult, error) {
 	return s.saveWith(ctx, run, func(tx pgx.Tx) (res ports.SeriesResult, err error) {
 		args := append([]any{run.Site.ID, run.Model, run.IssuedAt}, rows...)
@@ -134,8 +134,19 @@ func (s *SeriesStore) save(ctx context.Context, run series.Run, upsertRows strin
 	})
 }
 
-// saveWith menulis titik dan deret, lalu baris data lewat rows, dalam satu transaksi.
+// saveWith menulis titik, lalu deret dan baris data lewat rows dalam satu
+// transaksi.
+//
+// Titik sengaja ditulis dan di-commit lebih dulu. Baris data yang membuka chunk
+// hypertable baru membuat foreign key ke ts.site, dan itu butuh SHARE ROW
+// EXCLUSIVE di ts.site. Bila transaksi yang sama sudah memegang ROW EXCLUSIVE
+// dari upsert titik, dua consumer yang membuka chunk bersamaan saling menunggu
+// (40P01; ADR 0035). Titik tanpa deret tidak merusak apa pun: pesannya dicoba
+// lagi, dan upsert titik idempoten.
 func (s *SeriesStore) saveWith(ctx context.Context, run series.Run, rows func(pgx.Tx) (ports.SeriesResult, error)) (res ports.SeriesResult, err error) {
+	if err = s.upsertSite(ctx, run); err != nil {
+		return res, err
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return res, fmt.Errorf("memulai transaksi: %w", err)
@@ -145,9 +156,6 @@ func (s *SeriesStore) saveWith(ctx context.Context, run series.Run, rows func(pg
 			err = errors.Join(err, rollback(ctx, tx))
 		}
 	}()
-	if err = upsertSite(ctx, tx, run); err != nil {
-		return res, err
-	}
 	if _, err = tx.Exec(ctx, seriessql.UpsertSeries,
 		run.Site.ID, string(run.Dataset), run.Model, string(run.Source), run.Cell.Lat, run.Cell.Lon,
 		run.Elevation, run.IssuedAt, run.FetchedAt, run.ArchiveKey,
@@ -163,12 +171,13 @@ func (s *SeriesStore) saveWith(ctx context.Context, run series.Run, rows func(pg
 	return res, nil
 }
 
-func upsertSite(ctx context.Context, tx pgx.Tx, run series.Run) error {
+// upsertSite menulis titik sebagai transaksi sendiri (lihat saveWith).
+func (s *SeriesStore) upsertSite(ctx context.Context, run series.Run) error {
 	var region *string
 	if run.Site.RegionCode != "" {
 		region = &run.Site.RegionCode
 	}
-	if _, err := tx.Exec(ctx, seriessql.UpsertSite,
+	if _, err := s.pool.Exec(ctx, seriessql.UpsertSite,
 		run.Site.ID, string(run.Site.Kind), run.Site.Name, run.Site.River,
 		run.Site.Location.Lat, run.Site.Location.Lon, region, run.FetchedAt,
 	); err != nil {
