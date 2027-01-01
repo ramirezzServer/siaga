@@ -2,7 +2,7 @@
 
 Dokumen ini adalah titik lanjut untuk sesi kerja berikutnya, termasuk chat baru dengan asisten AI. Perbarui setiap akhir sesi.
 
-## Status: Fase 2, irisan 2c-1 (realtime-gateway, ADR 0037); 2b selesai; berikutnya 2c-2 (gateway di cluster)
+## Status: Fase 2, irisan 2c-2 (realtime-gateway di cluster, ADR 0038); 2c-1 selesai; berikutnya 2d (desain UI)
 
 Fase 0 sampai 1e-3c-3 ter-commit dan terverifikasi, termasuk fix dokumen CAP basi (ADR 0028), lalu gerbang 1f: **1f-1** demo Fase 1 (12 jam Compose lite, lulus) dan **1f-2** profil full k3d dari kondisi bersih (semua pod Ready, pipa data jalan di cluster, pemakaian RAM terukur). Rencana Fase 2 ada di dokumen proyek "SIAGA — Rencana Fase 2" (irisan 2a–2h, ADR 0029 untuk core-api publik read-only). Replay penuh arsip CAP menemukan dokumen basi (file CAP belum ditimpa saat entri RSS baru muncul) yang membuat Poller menerbitkan ulang pesan lama dan melewatkan pesan baru; dua peringatan Jawa Barat (27 Sep, 20 Okt) hilang karenanya. Fase 1e dipecah: **1e-1** arsip Garage + replay, **1e-2a** OpenTelemetry + dashboard, **1e-2b** deploy (**1e-2b-1** image + CI + manifest, **1e-2b-2** Garage dan Collector di cluster, SOPS, default deny, **1e-2b-3** retensi dan backup arsip), **1e-3** backfill + kalibrasi. 1e-3 dipecah lagi: **1e-3a** pengisian ulang OpenAQ, replay prakiraan BMKG + OpenAQ, peta pemeriksaan titik sungai, **1e-3b** reanalisis GloFAS → ambang banjir → `hazard.flood.*` (**1e-3b-1** pemilihan sel dari reanalisis; **1e-3b-2a** alat ambang banjir dan ambang indeks hujan 7 sub-DAS; **1e-3b-2b** konektor hujan sub-DAS, ambang di geo-processor, `hazard.flood.*`), **1e-3c** dipecah (ADR 0023): **1e-3c-1a** arsip FIRMS dan laporan kalibrasi titik api, **1e-3c-1b** saringan dan aturan terpilih, `hazard.fire.*`, **1e-3c-2** set berlabel T4 dan radius dirasakan (ADR 0024: **1e-3c-2a** alat dan set berlabel T4 dari ISC Bulletin; **1e-3c-2c** keputusan ambang, ADR 0025; **1e-3c-2b** radius dirasakan, ADR 0026), **1e-3c-3** replay CAP.
 
@@ -10,7 +10,35 @@ Irisan 2a dipecah: **2a-1** kontrak dan core-api baca publik (selesai, `0d4d20e`
 
 Irisan 2b dipecah: **2b-1** fungsi tile, Martin di Compose, keputusan basemap (di-push `28503b0`, CI hijau, `make tiles-smoke` lulus di WSL), **2b-2** Martin di cluster (manifest, NetworkPolicy, Ingress `tiles.siaga.localhost`, metrik ke Collector dan dashboard, uji beban k6; di-push `ce12203`, CI hijau, terverifikasi di cluster 21 Des), ditambah `ingest -streams` untuk cluster tanpa ingest.
 
-Irisan 2c dipecah: **2c-1** layanan, protokol, dan test (irisan ini), **2c-2** gateway di cluster (manifest, NetworkPolicy, Ingress `rt.siaga.localhost`, Tilt, baris dashboard, uji beban k6 5.000 koneksi).
+Irisan 2c dipecah: **2c-1** layanan, protokol, dan test (di-push `9ed4fac`, CI hijau, jalan di WSL 1 Jan), **2c-2** gateway di cluster (manifest, NetworkPolicy, Ingress `rt.siaga.localhost`, Tilt, baris dashboard, uji beban k6 5.000 koneksi; irisan ini).
+
+### Fase 2c-2: realtime-gateway di cluster
+
+Keputusan lengkap di ADR 0038.
+
+| Bagian    | Isi                                                                                                                                                                                                                    | Terverifikasi di workspace asisten                                                               |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Manifest  | `deploy/k8s/apps/realtime-gateway` (Deployment RollingUpdate, 6.000 koneksi per pod, 512 MiB), Ingress lokal `rt.siaga.localhost` (hanya `/v1/ws` dan `/v1/events`), NATS menerima gateway, overlay prod tanpa Ingress | `kustomize build` local + prod (prod tanpa `LoadRestrictionsNone`), kubeconform 1.33             |
+| Tilt      | Image `siaga-realtime-gateway`, port-forward 18085, menunggu geo-processor (pemilik stream `HAZARD`)                                                                                                                   | Belum (tanpa Docker di workspace)                                                                |
+| Dashboard | Baris "Siaran realtime (realtime-gateway)": koneksi dan sel, latensi siaran, event dikirim, gangguan klien                                                                                                             | Gateway → Collector 0.161.0 → OTLP Prometheus 3.5: semua query berisi data                       |
+| Beban     | `tests/load/realtime.js`, `scripts/realtime-load.sh`, `make realtime-load`                                                                                                                                             | 5.000 koneksi lewat Traefik 3.6.7: 0 galat, 30 kejadian sampai ke semua klien, siaran p95 229 ms |
+
+Penerbit kejadian uji dan k6 dijalankan dengan binary resmi (`nats` 0.3.1, k6 2.4.0); `docker` dan `kubectl` di skrip ditiru, jadi jalur lewat nats-box dan jaringan k3d baru teruji di WSL.
+
+### Langkah di WSL (2c-2)
+
+```bash
+bash "/mnt/c/KULIAH/PROJECT CODE/siaga-titipan/terapkan-fase-2c-2.sh"   # cek hash, pasang, make check, commit
+git push
+k3d cluster start siaga && make tilt                                    # tunggu realtime-gateway hijau
+bash "/mnt/c/KULIAH/PROJECT CODE/siaga-titipan/cek-2c-2.sh"             # jalan masuk, rollout, NetworkPolicy, k6 5.000 koneksi, RAM
+```
+
+Impor ulang dashboard (Overwrite) setelahnya. Paket GHCR `siaga-realtime-gateway` perlu publik sebelum 2h.
+
+### Verifikasi 2c-1 (1 Jan 2027, `9ed4fac`)
+
+CI hijau semua, termasuk build image. `make realtime` terhadap data asli: `/v1/events` mengirim `ready` lalu heartbeat tiap 25 detik, `/status` siap dengan 103 kejadian dalam riwayat 72 jam (posisi 3497). Perbaikan BMKG (ADR 0036) dan deadlock (ADR 0035) ikut di-push; log ingest dan geo-processor sesudahnya belum diperiksa.
 
 ### Fase 2c-1: realtime-gateway
 
@@ -25,22 +53,6 @@ Keputusan lengkap di ADR 0037, protokol klien di `docs/realtime.md`.
 | Alat    | `make realtime` (port 8085), target image `realtime-gateway`, matrix CI `images`, fuzz `FuzzParse` dan `FuzzNearMonotone`                  |
 
 Terverifikasi di workspace asisten (Go 1.27.5, `-race`, nats-server di dalam proses test): pusat 860 sel acak cocok dengan library H3 4.5 sampai 1e-7 derajat; klien yang putus-sambung acak menerima urutan event yang sama dengan klien yang tidak pernah putus (50 putaran); gateway dimatikan dan dinyalakan lagi di tengah jalan tanpa event hilang; stream yang dihapus lalu dibuat ulang terdeteksi; 5.000 koneksi WebSocket nyata, 50.000 pesan, 0 hilang, p95 69 ms. Coverage domain 100%, hub 98,8%. golangci-lint 2.14.0 bersih (CI memakai 2.15.0).
-
-**Belum teruji:** build image (tanpa Docker di workspace; diuji job CI `images`) dan data hazard asli (`make realtime` di WSL).
-
-### Langkah di WSL (perbaikan + 2c-1)
-
-```bash
-bash "/mnt/c/KULIAH/PROJECT CODE/siaga-titipan/terapkan-fix-tp-deadlock.sh"   # perbaikan dulu, 3 commit
-bash "/mnt/c/KULIAH/PROJECT CODE/siaga-titipan/terapkan-fase-2c-1.sh"         # lalu 2c-1, 3 commit
-git push
-# jalankan ulang make ingest dan make geo (versi baru), lalu di terminal lain:
-make realtime
-curl -N -m 35 http://127.0.0.1:8085/v1/events                                 # ready, lalu heartbeat setelah paling lama 25 dtk
-curl -s http://127.0.0.1:8085/status | python3 -m json.tool                   # history > 0, ready true
-```
-
-Setelah CI hijau, paket GHCR `siaga-realtime-gateway` perlu dijadikan publik sekali, sama seperti tiga image lainnya.
 
 ### Perbaikan sebelum 2c (1 Jan 2027)
 
