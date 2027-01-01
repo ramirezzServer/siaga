@@ -1,7 +1,7 @@
 "use client";
 
 import { TandaTingkat, tingkat as tokenTingkat, type Tingkat } from "@siaga/ui";
-import { motion } from "motion/react";
+import * as m from "motion/react-m";
 import { useState } from "react";
 
 const contoh: Record<Tingkat, readonly string[]> = {
@@ -28,7 +28,7 @@ export function PitaTingkat() {
         const t = tokenTingkat[n];
         const buka = n === pilih;
         return (
-          <motion.button
+          <m.button
             key={n}
             type="button"
             layout
@@ -43,14 +43,14 @@ export function PitaTingkat() {
               if (e.pointerType === "mouse") setPilih(n);
             }}
           >
-            <motion.span layout="position" className="pita-tanda">
+            <m.span layout="position" className="pita-tanda">
               <TandaTingkat tingkat={n} ukuran={64} />
-            </motion.span>
-            <motion.span layout="position" className="pita-teks">
+            </m.span>
+            <m.span layout="position" className="pita-teks">
               <strong>{t.nama}</strong>
               <span>{t.arti}</span>
               {buka && (
-                <motion.span
+                <m.span
                   className="pita-contoh"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
@@ -59,10 +59,10 @@ export function PitaTingkat() {
                   {contoh[n].map((c) => (
                     <span key={c}>{c}</span>
                   ))}
-                </motion.span>
+                </m.span>
               )}
-            </motion.span>
-          </motion.button>
+            </m.span>
+          </m.button>
         );
       })}
     </div>

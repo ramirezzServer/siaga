@@ -1,7 +1,7 @@
 "use client";
 
 import { TandaTingkat, tingkat as tokenTingkat } from "@siaga/ui";
-import { motion } from "motion/react";
+import * as m from "motion/react-m";
 import { useMemo } from "react";
 
 import type { Skenario } from "@/contoh/skenario";
@@ -79,12 +79,12 @@ export function GarisWaktu({
           onClick={onPutar}
         >
           <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
-            <motion.path
+            <m.path
               initial={false}
               animate={{ d: putar ? "M5 4L8 4L8 16L5 16Z" : "M6 4L11 7L11 13L6 16Z" }}
               transition={{ duration: 0.18 }}
             />
-            <motion.path
+            <m.path
               initial={false}
               animate={{ d: putar ? "M12 4L15 4L15 16L12 16Z" : "M11 7L16 10L16 10L11 13Z" }}
               transition={{ duration: 0.18 }}

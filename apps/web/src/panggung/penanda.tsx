@@ -1,7 +1,8 @@
 "use client";
 
 import { gerak, namaBahaya, TandaTingkat, tingkat as tokenTingkat } from "@siaga/ui";
-import { motion } from "motion/react";
+import * as m from "motion/react-m";
+import type { CSSProperties } from "react";
 
 import type { Kejadian } from "@/lib/kejadian";
 
@@ -21,11 +22,17 @@ export function Penanda({
   onPilih?: (k: Kejadian) => void;
   onSorot?: (k: Kejadian | undefined) => void;
 }) {
-  const { kanvas } = usePanggung();
+  const { kanvas, datar } = usePanggung();
   const pasang = useJangkar({ x: k.x, y: k.y, angkat: 1 });
   return (
-    <div ref={pasang} className="jangkar" data-lapis={terpilih ? "atas" : undefined}>
-      <motion.button
+    <div
+      ref={pasang}
+      className="jangkar"
+      data-lapis={terpilih ? "atas" : undefined}
+      data-datar={datar || undefined}
+      style={datar ? ({ "--x": k.x, "--y": k.y } as CSSProperties) : undefined}
+    >
+      <m.button
         type="button"
         className="penanda"
         data-terpilih={terpilih}
@@ -51,7 +58,7 @@ export function Penanda({
         onBlur={() => onSorot?.(undefined)}
       >
         <TandaTingkat tingkat={k.level} jenis={k.kind} ukuran={36} />
-      </motion.button>
+      </m.button>
     </div>
   );
 }

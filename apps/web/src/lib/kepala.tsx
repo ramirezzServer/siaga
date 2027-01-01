@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "motion/react";
+import * as m from "motion/react-m";
 
 import { Tautan, useJalur } from "./tautan";
 
@@ -34,7 +34,7 @@ export function Kepala({ nada }: { nada: "laut" | "kertas" }) {
           return (
             <Tautan key={ke} href={ke} aria-current={di ? "page" : undefined}>
               {nama}
-              {di && <motion.span layoutId="menu-garis" className="kepala-garis" />}
+              {di && <m.span layoutId="menu-garis" className="kepala-garis" />}
             </Tautan>
           );
         })}

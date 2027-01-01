@@ -3,13 +3,13 @@
 import { namaBahaya, TandaTingkat, tingkat as tokenTingkat, type Tingkat } from "@siaga/ui";
 import {
   AnimatePresence,
-  motion,
   useInView,
   useMotionValue,
   useScroll,
   useSpring,
   useTransform,
 } from "motion/react";
+import * as m from "motion/react-m";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { cianjur, terkini } from "@/contoh/skenario";
@@ -64,7 +64,7 @@ const di = (lat: number, lon: number, jarak: number, azimut: number, miring: num
 });
 
 export function Landing() {
-  const { adegan, wilayah } = usePanggung();
+  const { adegan, wilayah, datar } = usePanggung();
   const { setLokasi } = useLokasi();
   const pergi = usePergi();
   const [bab, setBab] = useState<Bab>("awal");
@@ -113,7 +113,7 @@ export function Landing() {
       {bab !== "gempa" && bab !== "hujan" && <LabelPeta ringkas={bab === "awal"} />}
       <div className="lapisan-penanda" aria-hidden="true" inert>
         <AnimatePresence>
-          {adegan &&
+          {(adegan ?? datar) &&
             bab === "awal" &&
             aktif.map((k) => <Penanda key={k.kunci} kejadian={k} aktif terpilih={false} />)}
         </AnimatePresence>
@@ -477,7 +477,7 @@ function ProfilSungai({
     <figure className="profil">
       <figcaption>
         <AnimatePresence mode="popLayout" initial={false}>
-          <motion.strong
+          <m.strong
             key={tempat}
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
@@ -485,9 +485,9 @@ function ProfilSungai({
             transition={{ duration: 0.3 }}
           >
             {tempat}
-          </motion.strong>
+          </m.strong>
         </AnimatePresence>
-        <motion.span>{mdpl}</motion.span>
+        <m.span>{mdpl}</m.span>
       </figcaption>
       <svg
         viewBox={`-6 0 ${L + 12} ${T + 4}`}
@@ -496,13 +496,13 @@ function ProfilSungai({
       >
         <defs>
           <clipPath id="sudah">
-            <motion.rect x="-6" y="0" height={T + 4} style={{ width: lebar }} />
+            <m.rect x="-6" y="0" height={T + 4} style={{ width: lebar }} />
           </clipPath>
         </defs>
         <path d={`${d}L${L} ${T}L0 ${T}Z`} className="profil-tanah" />
         <path d={`${d}L${L} ${T}L0 ${T}Z`} className="profil-sudah" clipPath="url(#sudah)" />
         <path d={d} className="profil-garis" />
-        <motion.circle cx={cx} cy={cy} r="6" className="profil-titik" />
+        <m.circle cx={cx} cy={cy} r="6" className="profil-titik" />
       </svg>
       <p>
         <span>Hulu</span>

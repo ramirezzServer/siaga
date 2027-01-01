@@ -1,7 +1,7 @@
 "use client";
 
 import { KartuPeringatan, TandaTingkat, tingkat as tokenTingkat, type Tingkat } from "@siaga/ui";
-import { motion } from "motion/react";
+import * as m from "motion/react-m";
 import { useEffect, useMemo, useState } from "react";
 
 import { useTerdampak } from "@/data/terdampak";
@@ -21,6 +21,7 @@ import { angka, desimal, hari, jam, tanggal } from "@/lib/waktu";
 import { LabelPeta } from "@/panggung/label";
 import { usePanggung } from "@/panggung/panggung";
 import { Penanda } from "@/panggung/penanda";
+import { JangkauanDatar } from "@/panggung/peta-datar";
 import { KM_PER_PX } from "@/relief/geo";
 import { jarakUntuk } from "@/relief/kamera";
 import { pasangKendali } from "@/relief/kendali";
@@ -53,7 +54,7 @@ function pokok(k: Kejadian): { judul: string; tempat: string; waktu: string } {
 
 /** Detail kejadian: teks lebih dulu, peta di sampingnya sebagai pendamping. */
 export function DetailKejadian({ kejadian: k }: { kejadian: Kejadian }) {
-  const { adegan, kanvas } = usePanggung();
+  const { adegan, kanvas, datar, wilayah } = usePanggung();
 
   useEffect(() => {
     if (!adegan) return;
@@ -95,9 +96,10 @@ export function DetailKejadian({ kejadian: k }: { kejadian: Kejadian }) {
     <div className="detail">
       <LabelPeta ringkas />
       <div className="lapisan-penanda" aria-hidden="true" inert>
-        {adegan && <Penanda kejadian={k} aktif terpilih />}
+        {datar && wilayah && <JangkauanDatar kejadian={[k]} pilih={k} sungai={wilayah.sungai} />}
+        {(adegan ?? datar) && <Penanda kejadian={k} aktif terpilih />}
       </div>
-      <motion.main
+      <m.main
         className="detail-lembar"
         initial={{ y: 40, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
@@ -182,7 +184,7 @@ export function DetailKejadian({ kejadian: k }: { kejadian: Kejadian }) {
             <a href="tel:112">112</a>.
           </p>
         </section>
-      </motion.main>
+      </m.main>
     </div>
   );
 }
@@ -219,7 +221,7 @@ function PenampangGempa({ k }: { k: Kejadian }) {
           <rect x="0" y={tanah} width={L} height={T - tanah} className="tanah" />
           <g clipPath="url(#bawah)">
             {cincin.map((c, i) => (
-              <motion.circle
+              <m.circle
                 key={c}
                 cx={L / 2}
                 cy={y}
@@ -232,7 +234,7 @@ function PenampangGempa({ k }: { k: Kejadian }) {
             ))}
           </g>
           <path d={`M0 ${tanah}H${L}`} className="garis-tanah" />
-          <motion.path
+          <m.path
             d={`M30 ${tanah - 12}v-8H${L - 30}v8`}
             className="ukur"
             initial={{ pathLength: 0 }}
@@ -257,6 +259,10 @@ function PenampangGempa({ k }: { k: Kejadian }) {
   );
 }
 
+/** Nama titik sering sudah memuat nama sungainya ("Citarum Dayeuhkolot"). */
+const judulDebit = (sungai: string | null | undefined, titik: string) =>
+  sungai && titik.startsWith(sungai) ? `Debit ${titik}` : `Debit ${sungai ?? "sungai"} di ${titik}`;
+
 function GrafikDebit({ k }: { k: Kejadian }) {
   const f = k.flood;
   const a = f && ambangBanjir(f);
@@ -276,9 +282,7 @@ function GrafikDebit({ k }: { k: Kejadian }) {
   const kini = Date.parse(k.occurred_at);
   return (
     <section>
-      <h2>
-        {debit ? `Debit ${f.river ?? "sungai"} di ${f.site_name}` : `Hujan di ${f.site_name}`}
-      </h2>
+      <h2>{debit ? judulDebit(f.river, f.site_name) : `Hujan di ${f.site_name}`}</h2>
       <p>
         Puncaknya diperkirakan {hari(f.peak_date ?? k.occurred_at)}. Batang muda adalah prakiraan,
         garis mendatar adalah ambang tiap tingkat dari data 1997 sampai 2024.
@@ -300,7 +304,7 @@ function GrafikDebit({ k }: { k: Kejadian }) {
               const q = nilaiBanjir(f, d);
               return (
                 <li key={d.date}>
-                  <motion.div
+                  <m.div
                     className="debit-batang"
                     data-prakiraan={Date.parse(d.date) > kini}
                     data-tingkat={d.level}
@@ -310,7 +314,7 @@ function GrafikDebit({ k }: { k: Kejadian }) {
                     transition={{ duration: 0.7, delay: i * 0.05, ease: [0.22, 1, 0.36, 1] }}
                   >
                     <span>{angka(q)}</span>
-                  </motion.div>
+                  </m.div>
                 </li>
               );
             })}

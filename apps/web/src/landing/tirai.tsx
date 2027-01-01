@@ -1,7 +1,7 @@
 "use client";
 
 import { lapisan } from "@siaga/ui";
-import { motion } from "motion/react";
+import * as m from "motion/react-m";
 
 const P = 1000;
 
@@ -38,7 +38,7 @@ export function Tirai({ maju }: { maju: number }) {
     <div className="tirai" aria-hidden="true">
       <svg viewBox={`0 0 440 ${P}`} preserveAspectRatio="none">
         {susunan.map((s) => (
-          <motion.path
+          <m.path
             key={s.benih}
             d={tepi(s.benih, s.lebar)}
             fill={s.warna}

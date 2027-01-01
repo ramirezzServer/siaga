@@ -1,7 +1,8 @@
 "use client";
 
 import { lapisan } from "@siaga/ui";
-import { motion, useScroll, useTransform } from "motion/react";
+import { useScroll, useTransform } from "motion/react";
+import * as m from "motion/react-m";
 import { useRef } from "react";
 
 const L = 1600;
@@ -55,8 +56,8 @@ function Lapis({
   const y = useTransform(maju, [0, 1], [geser, -geser * 0.5]);
   const x = useTransform(maju, [0, 1], [benih % 2 === 0 ? 24 : -24, 0]);
   return (
-    <motion.svg viewBox={`0 0 ${L} 260`} preserveAspectRatio="none" style={{ x, y }}>
+    <m.svg viewBox={`0 0 ${L} 260`} preserveAspectRatio="none" style={{ x, y }}>
       <path d={`${tepi(benih, naik)}M-40 250h${L + 80}v300h-${L + 80}z`} fill={warna} />
-    </motion.svg>
+    </m.svg>
   );
 }

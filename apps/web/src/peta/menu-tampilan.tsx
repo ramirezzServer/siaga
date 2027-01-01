@@ -1,6 +1,7 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import { useEffect, useRef, useState } from "react";
 
 import { usePanggung, type PilihanMutu } from "@/panggung/panggung";
@@ -56,7 +57,7 @@ export function MenuTampilan() {
       </button>
       <AnimatePresence>
         {buka && (
-          <motion.div
+          <m.div
             className="tampilan-isi"
             initial={{ opacity: 0, scale: 0.96, y: -6 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -122,7 +123,7 @@ export function MenuTampilan() {
                 </label>
               ))}
             </fieldset>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
     </div>

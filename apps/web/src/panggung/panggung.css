@@ -41,11 +41,58 @@
   inset: 0;
 }
 
+/* Peta datar (tanpa WebGL): satu satuan lembar peta dan letak pusatnya di layar. */
+:root {
+  --datar-satuan: min(100vw / 1024, 52vh / 912);
+  --datar-x: 50vw;
+  --datar-y: 34vh;
+}
+
+@media (min-width: 900px) {
+  :root {
+    --datar-satuan: min(66vw / 1024, 78vh / 912);
+    --datar-x: 65vw;
+    --datar-y: 44vh;
+  }
+
+  :root:has(.detail) {
+    --datar-satuan: min(46vw / 1024, 86vh / 912);
+    --datar-x: 76vw;
+    --datar-y: 50vh;
+  }
+}
+
 .peta-datar {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  left: calc(var(--datar-x) - 512 * var(--datar-satuan));
+  top: calc(var(--datar-y) - 456 * var(--datar-satuan));
+  width: calc(1024 * var(--datar-satuan));
+  height: calc(912 * var(--datar-satuan));
+  overflow: visible;
+}
+
+/* --x dan --y diisi penanda; bawaannya pusat lembar. */
+.jangkar[data-datar] {
+  --x: 512;
+  --y: 456;
+  left: calc(var(--datar-x) + (var(--x) - 512) * var(--datar-satuan));
+  top: calc(var(--datar-y) + (var(--y) - 456) * var(--datar-satuan));
+}
+
+.datar-area {
+  fill-opacity: 0.28;
+  stroke-width: 3;
+}
+
+.datar-ruas {
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+
+.datar-radius {
+  fill: none;
+  stroke-width: 3;
+  stroke-dasharray: 10 8;
 }
 
 .datar-kab {
@@ -184,6 +231,7 @@
 .atribusi {
   position: absolute;
   right: 16px;
+  text-align: right;
   bottom: 4px;
   margin: 0;
   padding: 1px 8px;

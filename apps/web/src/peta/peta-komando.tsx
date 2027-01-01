@@ -8,7 +8,8 @@ import {
   tingkat as tokenTingkat,
   type Tingkat,
 } from "@siaga/ui";
-import { AnimatePresence, motion, useDragControls } from "motion/react";
+import { AnimatePresence, useDragControls } from "motion/react";
+import * as m from "motion/react-m";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Skenario } from "@/contoh/skenario";
@@ -33,6 +34,7 @@ import { angka, desimal, hari, jam, lalu } from "@/lib/waktu";
 import { LabelPeta } from "@/panggung/label";
 import { useJangkar, usePanggung } from "@/panggung/panggung";
 import { Penanda } from "@/panggung/penanda";
+import { JangkauanDatar } from "@/panggung/peta-datar";
 import type { TitikPeta } from "@/relief/adegan";
 import type { Kelurahan } from "@/relief/data";
 import { KM_PER_PX, type Titik } from "@/relief/geo";
@@ -367,7 +369,7 @@ export function PetaKomando() {
   const isiPanel = (
     <AnimatePresence mode="wait" initial={false}>
       {pilih ? (
-        <motion.div
+        <m.div
           key={pilih.kunci}
           className="panel-halaman"
           initial={{ opacity: 0, x: 28 }}
@@ -385,9 +387,9 @@ export function PetaKomando() {
               guncang(pilih, true);
             }}
           />
-        </motion.div>
+        </m.div>
       ) : (
-        <motion.div
+        <m.div
           key="daftar"
           className="panel-halaman"
           initial={{ opacity: 0, x: -28 }}
@@ -432,7 +434,7 @@ export function PetaKomando() {
             />
           )}
           <KeadaanSumber arsip={arsip} />
-        </motion.div>
+        </m.div>
       )}
     </AnimatePresence>
   );
@@ -442,8 +444,15 @@ export function PetaKomando() {
       <h1 className="sr">Peta bahaya Jawa Barat</h1>
       <LabelPeta />
       <div className="lapisan-penanda">
+        {datar && wilayah && (
+          <JangkauanDatar
+            kejadian={tampil.filter((k) => aktifPada(k, waktu))}
+            pilih={pilih}
+            sungai={wilayah.sungai}
+          />
+        )}
         <AnimatePresence>
-          {adegan &&
+          {(adegan ?? datar) &&
             tampil.map((k) => (
               <Penanda
                 key={k.kunci}
@@ -544,7 +553,7 @@ export function PetaKomando() {
 
       <AnimatePresence>
         {tunjuk?.kel && (
-          <motion.div
+          <m.div
             className="tooltip"
             style={{ left: tunjuk.layar.x, top: tunjuk.layar.y }}
             initial={{ opacity: 0 }}
@@ -557,7 +566,7 @@ export function PetaKomando() {
               {tunjuk.kel.kecamatan}, {tunjuk.kel.kabupaten}
             </span>
             <span>{angka(tunjuk.t.tinggi)} m di atas laut</span>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 
@@ -618,7 +627,7 @@ function PinLokasi({ k }: { k: Kelurahan }) {
   const pasang = useJangkar({ x: k.x, y: k.y, angkat: 1 });
   return (
     <div ref={pasang} className="jangkar" data-lapis="atas">
-      <motion.div
+      <m.div
         className="pin"
         initial={{ y: -40, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
@@ -629,7 +638,7 @@ function PinLokasi({ k }: { k: Kelurahan }) {
           <circle cx="14" cy="13.5" r="4.5" />
         </svg>
         <span>{k.nama}</span>
-      </motion.div>
+      </m.div>
     </div>
   );
 }
@@ -660,7 +669,7 @@ function Daftar({
       <ul>
         <AnimatePresence initial={false}>
           {isi.map((k) => (
-            <motion.li
+            <m.li
               key={k.kunci}
               layout="position"
               initial={{ opacity: 0, height: 0 }}
@@ -689,7 +698,7 @@ function Daftar({
                   </span>
                 </span>
               </button>
-            </motion.li>
+            </m.li>
           ))}
         </AnimatePresence>
       </ul>
@@ -952,7 +961,7 @@ function KeadaanSumber({ arsip }: { arsip: boolean }) {
 const jarakSingkap: Record<Singkap, () => number> = {
   intip: () => window.innerHeight - 168,
   setengah: () => window.innerHeight * 0.46,
-  penuh: () => 74,
+  penuh: () => 52,
 };
 
 function LembarBawah({
@@ -974,7 +983,7 @@ function LembarBawah({
   if (!siap) return null;
   const urut: Singkap[] = ["penuh", "setengah", "intip"];
   return (
-    <motion.section
+    <m.section
       className="lembar-bawah"
       aria-label="Kejadian"
       drag="y"
@@ -1015,6 +1024,6 @@ function LembarBawah({
       >
         {children}
       </div>
-    </motion.section>
+    </m.section>
   );
 }

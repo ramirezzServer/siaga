@@ -303,3 +303,10 @@
 .debit-hari span {
   display: block;
 }
+
+/* Lembar rincian menutup sisi kiri; atribusi peta turun baris, tidak terpotong. */
+@media (min-width: 900px) {
+  body:has(.detail) .atribusi-lebar {
+    max-width: calc(48vw - 32px);
+  }
+}

@@ -168,6 +168,8 @@ jobs:
           pnpm run gen
           git diff --exit-code -- libs/go/contracts/gen packages/contracts-ts/src/gen packages/api-client/src/gen
       - run: pnpm exec turbo run lint typecheck test build
+      - name: Anggaran JS awal web (< 200 KB)
+        run: node apps/web/scripts/anggaran-js.mjs
 
   dart-client:
     name: Klien Dart dari OpenAPI

@@ -1,7 +1,7 @@
 "use client";
 
 import type { Tema } from "@siaga/ui";
-import { MotionConfig } from "motion/react";
+import { LazyMotion, MotionConfig } from "motion/react";
 import {
   createContext,
   useCallback,
@@ -22,6 +22,9 @@ import { muatWilayah, type Wilayah } from "@/relief/data";
 
 import { Atribusi } from "./atribusi";
 import { PetaDatar } from "./peta-datar";
+
+/** Fitur animasi (tarik, tata letak) diunduh setelah halaman hidup; menghemat JS awal. */
+const fiturGerak = () => import("./fitur-gerak").then((f) => f.default);
 
 export type PilihanMutu = "otomatis" | Mutu;
 
@@ -300,29 +303,31 @@ export function Panggung({ children }: { children: ReactNode }) {
 
   return (
     <Konteks.Provider value={isi}>
-      <MotionConfig reducedMotion="user">
-        <div
-          className="panggung"
-          data-siap={adegan !== undefined}
-          data-interaktif={interaktif}
-          hidden={!perluPeta}
-        >
-          {datar && wilayah && <PetaDatar wilayah={wilayah} />}
-          <canvas
-            ref={kanvasRef}
-            tabIndex={interaktif && !datar ? 0 : -1}
-            role="application"
-            aria-label="Peta Jawa Barat. Panah untuk menggeser, plus dan minus untuk memperbesar, Shift dan panah untuk memutar. Semua kejadian juga ada di daftar."
-            aria-hidden={!interaktif || datar}
-          />
-          <div ref={kotaRef} className="kota" />
-          {interaktif && adegan && <Atribusi satelit={foto} />}
-        </div>
-        {children}
-        <p className="kabar" role="status" data-ada={kabar !== ""}>
-          {kabar}
-        </p>
-      </MotionConfig>
+      <LazyMotion features={fiturGerak} strict>
+        <MotionConfig reducedMotion="user">
+          <div
+            className="panggung"
+            data-siap={adegan !== undefined}
+            data-interaktif={interaktif}
+            hidden={!perluPeta}
+          >
+            {datar && wilayah && <PetaDatar wilayah={wilayah} />}
+            <canvas
+              ref={kanvasRef}
+              tabIndex={interaktif && !datar ? 0 : -1}
+              role="application"
+              aria-label="Peta Jawa Barat. Panah untuk menggeser, plus dan minus untuk memperbesar, Shift dan panah untuk memutar. Semua kejadian juga ada di daftar."
+              aria-hidden={!interaktif || datar}
+            />
+            <div ref={kotaRef} className="kota" />
+            {interaktif && adegan && <Atribusi satelit={foto} />}
+          </div>
+          {children}
+          <p className="kabar" role="status" data-ada={kabar !== ""}>
+            {kabar}
+          </p>
+        </MotionConfig>
+      </LazyMotion>
     </Konteks.Provider>
   );
 }

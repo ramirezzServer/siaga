@@ -1,6 +1,7 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import { usePanggung } from "@/panggung/panggung";
@@ -89,7 +90,7 @@ export function CariKelurahan({
       />
       <AnimatePresence>
         {tampil && (
-          <motion.ul
+          <m.ul
             id={`${id}-daftar`}
             role="listbox"
             aria-label="Hasil pencarian"
@@ -126,7 +127,7 @@ export function CariKelurahan({
                   : "Daftar kelurahan sedang dimuat."}
               </li>
             )}
-          </motion.ul>
+          </m.ul>
         )}
       </AnimatePresence>
     </div>
