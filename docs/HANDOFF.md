@@ -2,7 +2,7 @@
 
 Dokumen ini adalah titik lanjut untuk sesi kerja berikutnya, termasuk chat baru dengan asisten AI. Perbarui setiap akhir sesi.
 
-## Status: Fase 2, irisan 2d (desain UI, ADR 0039); 2c selesai; berikutnya 2e (web fondasi)
+## Status: Fase 2, irisan 2e-1 (peta nyata, ADR 0040); 2d selesai; berikutnya 2e-2 (web tersambung data)
 
 Fase 0 sampai 1e-3c-3 ter-commit dan terverifikasi, termasuk fix dokumen CAP basi (ADR 0028), lalu gerbang 1f: **1f-1** demo Fase 1 (12 jam Compose lite, lulus) dan **1f-2** profil full k3d dari kondisi bersih (semua pod Ready, pipa data jalan di cluster, pemakaian RAM terukur). Rencana Fase 2 ada di dokumen proyek "SIAGA — Rencana Fase 2" (irisan 2a–2h, ADR 0029 untuk core-api publik read-only). Replay penuh arsip CAP menemukan dokumen basi (file CAP belum ditimpa saat entri RSS baru muncul) yang membuat Poller menerbitkan ulang pesan lama dan melewatkan pesan baru; dua peringatan Jawa Barat (27 Sep, 20 Okt) hilang karenanya. Fase 1e dipecah: **1e-1** arsip Garage + replay, **1e-2a** OpenTelemetry + dashboard, **1e-2b** deploy (**1e-2b-1** image + CI + manifest, **1e-2b-2** Garage dan Collector di cluster, SOPS, default deny, **1e-2b-3** retensi dan backup arsip), **1e-3** backfill + kalibrasi. 1e-3 dipecah lagi: **1e-3a** pengisian ulang OpenAQ, replay prakiraan BMKG + OpenAQ, peta pemeriksaan titik sungai, **1e-3b** reanalisis GloFAS → ambang banjir → `hazard.flood.*` (**1e-3b-1** pemilihan sel dari reanalisis; **1e-3b-2a** alat ambang banjir dan ambang indeks hujan 7 sub-DAS; **1e-3b-2b** konektor hujan sub-DAS, ambang di geo-processor, `hazard.flood.*`), **1e-3c** dipecah (ADR 0023): **1e-3c-1a** arsip FIRMS dan laporan kalibrasi titik api, **1e-3c-1b** saringan dan aturan terpilih, `hazard.fire.*`, **1e-3c-2** set berlabel T4 dan radius dirasakan (ADR 0024: **1e-3c-2a** alat dan set berlabel T4 dari ISC Bulletin; **1e-3c-2c** keputusan ambang, ADR 0025; **1e-3c-2b** radius dirasakan, ADR 0026), **1e-3c-3** replay CAP.
 
@@ -11,6 +11,24 @@ Irisan 2a dipecah: **2a-1** kontrak dan core-api baca publik (selesai, `0d4d20e`
 Irisan 2b dipecah: **2b-1** fungsi tile, Martin di Compose, keputusan basemap (di-push `28503b0`, CI hijau, `make tiles-smoke` lulus di WSL), **2b-2** Martin di cluster (manifest, NetworkPolicy, Ingress `tiles.siaga.localhost`, metrik ke Collector dan dashboard, uji beban k6; di-push `ce12203`, CI hijau, terverifikasi di cluster 21 Des), ditambah `ingest -streams` untuk cluster tanpa ingest.
 
 Irisan 2c dipecah: **2c-1** layanan, protokol, dan test (di-push `9ed4fac`, CI hijau, jalan di WSL 1 Jan), **2c-2** gateway di cluster (manifest, NetworkPolicy, Ingress `rt.siaga.localhost`, Tilt, baris dashboard, uji beban k6 5.000 koneksi; di-push `1d78e9a`, terverifikasi di cluster 1 Jan).
+
+### Fase 2e-1: peta nyata
+
+Keputusan lengkap di ADR 0040. `make web`, buka http://localhost:3100/peta, lalu cari kelurahan atau perbesar sampai jalan dan bangunan muncul. Tampilan > Permukaan memilih Satelit atau Lukisan.
+
+| Bagian      | Isi                                                                                                        |
+| ----------- | ---------------------------------------------------------------------------------------------------------- |
+| Citra       | `apps/web/src/relief/citra.ts`: ubin Sentinel-2 EOX disalin ke tekstur relief, paling banyak 4 per bingkai |
+| Peta kota   | `apps/web/src/kota`: `gaya.ts` (gaya MapLibre, fungsi murni) dan `kota.ts` (mengikuti kamera `Adegan`)     |
+| Pertukaran  | `relief/kamera.ts`: `lebihUntuk`, `bobotKota`, `keKameraKota`; dijalankan `Adegan.majukanKota`             |
+| Atribusi    | `panggung/atribusi.tsx`; wajib terlihat karena lisensi EOX dan OpenStreetMap                               |
+| Sumber mati | EOX mati: peta tetap lukisan. OpenFreeMap mati: kamera berhenti di batas relief dan ada pemberitahuan      |
+
+Terverifikasi di workspace asisten (WebGL perangkat lunak, ubin sintetis): relief dan peta kota berimpit saat bertukar, ganti tema/permukaan/lapisan di skala kota, sumber mati, layar 390 piksel. Gaya petanya dicoba dengan data nyata di peramban pemilik: bangunan lengkap di pusat Bandung dan Garut kota, Citarum terwarnai lewat namanya. **Belum diukur: kelancaran aplikasinya di laptop dan HP sungguhan.**
+
+Perbaikan ikutan: mencari kelurahan di `/peta` dulu ditimpa penerbangan "lokasi dari beranda" setengah detik kemudian, dan roda tetikus di atas penanda tidak memperbesar peta.
+
+2e-2: hal yang tersisa di daftar "Untuk 2e" di bawah, ditambah batas kelurahan untuk nama di bawah kursor.
 
 ### Fase 2d: desain UI
 
@@ -29,7 +47,6 @@ Terverifikasi di workspace asisten: lint, tipe, 27 unit test baru, `next build`,
 Untuk 2e:
 
 - Ganti `src/contoh` dengan core-api dan langganan realtime-gateway; `REALTIME_ORIGINS` di `make realtime` perlu `http://localhost:3100`.
-- MapLibre untuk zoom kelurahan, dibuka dari peta relief.
 - next-intl id/en; teks antarmuka masih tertulis di komponen.
 - Peta SVG tanpa WebGL belum menampilkan penanda kejadian.
 
