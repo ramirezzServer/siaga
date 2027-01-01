@@ -2,13 +2,25 @@
 
 Dokumen ini adalah titik lanjut untuk sesi kerja berikutnya, termasuk chat baru dengan asisten AI. Perbarui setiap akhir sesi.
 
-## Status: Fase 2, irisan 2b-2 (Martin di cluster, ADR 0034); 2b-1 dan 2a-3 terverifikasi; berikutnya 2c (realtime-gateway)
+## Status: Fase 2, 2b selesai (2b-2 terverifikasi di cluster); perbaikan prakiraan BMKG (ADR 0036) dan deadlock deret waktu (ADR 0035); berikutnya 2c (realtime-gateway)
 
 Fase 0 sampai 1e-3c-3 ter-commit dan terverifikasi, termasuk fix dokumen CAP basi (ADR 0028), lalu gerbang 1f: **1f-1** demo Fase 1 (12 jam Compose lite, lulus) dan **1f-2** profil full k3d dari kondisi bersih (semua pod Ready, pipa data jalan di cluster, pemakaian RAM terukur). Rencana Fase 2 ada di dokumen proyek "SIAGA — Rencana Fase 2" (irisan 2a–2h, ADR 0029 untuk core-api publik read-only). Replay penuh arsip CAP menemukan dokumen basi (file CAP belum ditimpa saat entri RSS baru muncul) yang membuat Poller menerbitkan ulang pesan lama dan melewatkan pesan baru; dua peringatan Jawa Barat (27 Sep, 20 Okt) hilang karenanya. Fase 1e dipecah: **1e-1** arsip Garage + replay, **1e-2a** OpenTelemetry + dashboard, **1e-2b** deploy (**1e-2b-1** image + CI + manifest, **1e-2b-2** Garage dan Collector di cluster, SOPS, default deny, **1e-2b-3** retensi dan backup arsip), **1e-3** backfill + kalibrasi. 1e-3 dipecah lagi: **1e-3a** pengisian ulang OpenAQ, replay prakiraan BMKG + OpenAQ, peta pemeriksaan titik sungai, **1e-3b** reanalisis GloFAS → ambang banjir → `hazard.flood.*` (**1e-3b-1** pemilihan sel dari reanalisis; **1e-3b-2a** alat ambang banjir dan ambang indeks hujan 7 sub-DAS; **1e-3b-2b** konektor hujan sub-DAS, ambang di geo-processor, `hazard.flood.*`), **1e-3c** dipecah (ADR 0023): **1e-3c-1a** arsip FIRMS dan laporan kalibrasi titik api, **1e-3c-1b** saringan dan aturan terpilih, `hazard.fire.*`, **1e-3c-2** set berlabel T4 dan radius dirasakan (ADR 0024: **1e-3c-2a** alat dan set berlabel T4 dari ISC Bulletin; **1e-3c-2c** keputusan ambang, ADR 0025; **1e-3c-2b** radius dirasakan, ADR 0026), **1e-3c-3** replay CAP.
 
 Irisan 2a dipecah: **2a-1** kontrak dan core-api baca publik (selesai, `0d4d20e`), **2a-2** status sumber data yang tahan restart (`/v1/sources`; temuan 1f-1; selesai, terverifikasi 16 Des), **2a-3** core-api di cluster (image, manifest, Tilt, NetworkPolicy, OpenTelemetry, k6; di-push `79c18ad`, CI hijau, terverifikasi di cluster 20 Des).
 
-Irisan 2b dipecah: **2b-1** fungsi tile, Martin di Compose, keputusan basemap (di-push `28503b0`, CI hijau, `make tiles-smoke` lulus di WSL), **2b-2** Martin di cluster (manifest, NetworkPolicy, Ingress `tiles.siaga.localhost`, metrik ke Collector dan dashboard, uji beban k6; irisan ini), ditambah `ingest -streams` untuk cluster tanpa ingest.
+Irisan 2b dipecah: **2b-1** fungsi tile, Martin di Compose, keputusan basemap (di-push `28503b0`, CI hijau, `make tiles-smoke` lulus di WSL), **2b-2** Martin di cluster (manifest, NetworkPolicy, Ingress `tiles.siaga.localhost`, metrik ke Collector dan dashboard, uji beban k6; di-push `ce12203`, CI hijau, terverifikasi di cluster 21 Des), ditambah `ingest -streams` untuk cluster tanpa ingest.
+
+### Perbaikan sebelum 2c (1 Jan 2027)
+
+Setelah ±11 hari mati, dua masalah terlihat saat layanan dinyalakan lagi.
+
+**Prakiraan BMKG ditolak semua (ADR 0036).** BMKG memindahkan API ke `https://www.bmkg.go.id/publik/cuaca/<kode>` dan membuang curah hujan (`tp`). Alamat bawaan diganti, `precipitation_mm` menjadi opsional di kontrak dan kosong di `ts.weather_forecast`. Penilaian banjir tidak terpengaruh (memakai Open-Meteo). Payload asli 1 Jan menjadi data uji.
+
+**Deadlock 40P01 (ADR 0035).** Dugaan sebelumnya terbukti: transaksi deret memegang `ROW EXCLUSIVE` di `ts.site`, lalu pembukaan chunk TimescaleDB meminta `SHARE ROW EXCLUSIVE` di tabel yang sama. Titik kini di-commit sebelum transaksi deret. Direproduksi dengan TimescaleDB 2.29.3 asli: 204 dari 320 simpan gagal sebelum perbaikan, 0 dari 320 sesudahnya.
+
+Terverifikasi di workspace asisten (Go 1.27.5, PostgreSQL 16 + TimescaleDB 2.29.3 + PostGIS 3.4): semua test unit, golangci-lint 2.14.0, `make test-integration` untuk geo-processor (`-race`, termasuk ujung-ke-ujung lewat NATS) dan core-api (18/18). Yang tidak diuji di sana: PostgreSQL 17, ekstensi h3 dan pgvector, arsip Garage.
+
+Yang dicek di WSL: setelah `make ingest` dan `make geo` dijalankan ulang, log ingest tidak lagi memuat "tanpa nilai tp", dan log geo-processor tidak memuat `40P01`.
 
 ### Fase 2b-2: Martin di cluster
 
@@ -32,7 +44,11 @@ git push                                                                # CI: da
 bash "/mnt/c/KULIAH/PROJECT CODE/siaga-titipan/cek-2b-2.sh"             # stream, smoke, Traefik, TLS, NetworkPolicy, k6, RAM
 ```
 
-Masih tertunda dari 2b-1: `make test-integration` di WSL (hentikan `make geo` dulu), dan sapuan prakiraan BMKG yang ditolak ingest (`struktur payload BMKG berubah: langkah … tanpa nilai tp`) menunggu contoh respons untuk diperiksa.
+### Verifikasi 2b-2 di cluster (21 Des, `cek-2b-2.sh` di `ce12203`)
+
+0 GAGAL di run ketiga. Stream `RAW` dan `STATUS` dibuat `nats-streams`, geo-processor Ready tanpa ingest. Tile lewat Traefik 200; `/health`, `/_/metrics`, dan `/` 404. Koneksi Martin `TLSv1.3`. NetworkPolicy menutup 1.1.1.1:443 dan `nats:4222`, membuka `siaga-db-rw:5432`. k6 100 tile/dtk selama 1 menit: 6.002 permintaan, 0 galat, p95 per sumber 5,8–10 ms. Memori Martin 14 MiB, semua pod 844 MiB, node k3d ±2,0 GiB. Metrik Martin terlihat di Grafana Cloud (`up{job="siaga/martin"}` = 1, 1 Jan).
+
+Run pertama gagal karena node k3d tidak bisa menarik image Martin (`make k3d-pull` menyelesaikannya); run kedua macet di skrip ceknya sendiri, bukan di cluster.
 
 ### Verifikasi 2a-3 di cluster (20 Des, `cek-2a-3.sh` di `cb9300d`)
 
@@ -102,7 +118,7 @@ Temuan 16 Des 2026 saat semua layanan dinyalakan lagi setelah mati sejak 25 Nov.
 - Anggaran BMKG 55 → 45/menit (sapuan 50 → 40/menit), bisa diatur lewat `INGEST_BMKG_PER_MINUTE`.
 - `Retry-After` ditambah 10% dan tidak lagi dipotong jitter; jeda sapuan kembali ke awal setelah ada kode yang berhasil.
 - **Verifikasi 2a-2 yang sudah lulus (16 Des):** 13 konektor tampil di `/v1/sources` dan `last_change_at` terisi data baru. Baris `bmkg-prakiraan` menyusul setelah sapuan penuh (lihat di bawah).
-- **Deadlock 40P01 di geo-processor saat start** muncul lagi (7 pesan, semua berhasil di percobaan kedua, 0 DLQ), kali ini di hujan, cuaca, kualitas udara, dan OpenAQ. Dugaan dari membaca kode, belum dibuktikan: setiap transaksi menulis `ts.site` dulu, lalu pembuatan chunk hypertable baru butuh kunci lebih kuat di `ts.site` karena foreign key, jadi dua consumer saling menunggu. Tetap dijadwalkan sebelum 2c.
+- **Deadlock 40P01 di geo-processor saat start** muncul lagi (7 pesan, semua berhasil di percobaan kedua, 0 DLQ), kali ini di hujan, cuaca, kualitas udara, dan OpenAQ. Dugaan dari membaca kode, belum dibuktikan: setiap transaksi menulis `ts.site` dulu, lalu pembuatan chunk hypertable baru butuh kunci lebih kuat di `ts.site` karena foreign key, jadi dua consumer saling menunggu. **Terbukti dan diperbaiki 1 Jan 2027 (ADR 0035).**
 
 Terverifikasi di WSL (`c18a951`, 16 Des): sejak sapuan lanjut 16.57 WIB, 31 menit tanpa 429 baru dan 1.308 dari 5.957 kode terambil (±41/menit); versi lama paling lama ±2,5 menit sebelum diblokir. Sapuan penuh pertama selesai 19.26 WIB (2 jam 30 menit, 5.957 kode, 0 gagal, satu jeda di awal dari blokir lama); `/v1/sources` menampilkan 14 dari 14 konektor `ok`, jadi 2a-2 selesai diverifikasi. CI `ce495a1` hijau semua.
 
@@ -221,7 +237,7 @@ git push
 
 ### Temuan yang perlu ditindaklanjuti (1f-2)
 
-- **Deadlock sesaat di consumer hujan sub-DAS.** Sekali `SQLSTATE 40P01` di `geo-processor-rain-openmeteo` saat profil full jalan (pesan diproses ulang, `retried: 1`, tidak masuk DLQ). Dugaan: dua consumer menulis baris cuaca yang sama bersamaan. Periksa urutan penguncian sebelum 2c (realtime-gateway menambah pembaca hazard).
+- **Deadlock sesaat di consumer hujan sub-DAS.** Sekali `SQLSTATE 40P01` di `geo-processor-rain-openmeteo` saat profil full jalan (pesan diproses ulang, `retried: 1`, tidak masuk DLQ). Dugaan: dua consumer menulis baris cuaca yang sama bersamaan. **Selesai 1 Jan 2027:** dugaan itu salah; penyebab sebenarnya kunci `ts.site` saat chunk baru dibuka (ADR 0035).
 - **Dua ingest di satu IP kena HTTP 429 BMKG.** Saat ingest Compose dan cluster jalan bersamaan, BMKG membalas 429 untuk `gempaterkini` dan sapuan prakiraan; ingest Compose menahan diri sesuai `Retry-After`. Ingest di cluster lokal tetap manual (`auto_init=False`) dan sebaiknya hanya dinyalakan selama pengujian.
 - **DNS CoreDNS → Docker Desktop** kadang timeout (log Collector `server misbehaving`); hanya di laptop, Collector mencoba ulang sendiri. Dicatat di docs/setup/windows-wsl2.md.
 - **Panel "Platform di cluster" dan tangkapan layar portofolio** (Tilt semua hijau, baris "Platform di cluster", `kubectl get pods -A`) dicek manual saat cluster menyala; bila belum diambil, ambil saat cluster dinyalakan lagi (paling lambat 2h).

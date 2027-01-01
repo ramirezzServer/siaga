@@ -1,6 +1,6 @@
 # 0012. Schema ts: hypertable deret waktu dan consumer-nya
 
-Tanggal: 2026-09-24 · Status: diterima
+Tanggal: 2026-09-24 · Status: diterima; batas transaksi titik dan deret diubah ADR 0035
 
 ## Konteks
 
