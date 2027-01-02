@@ -5,11 +5,12 @@ SHELL := bash
 .DEFAULT_GOAL := help
 
 COMPOSE     := docker compose -f deploy/compose/compose.lite.yaml --env-file .env
-GO_MODULES  := libs/go/platform libs/go/contracts services/geo-processor services/ingest services/realtime-gateway
+GO_MODULES  := libs/go/platform libs/go/contracts services/alert-engine services/geo-processor services/ingest services/realtime-gateway
 # Image layanan Go (deploy/images/go/Dockerfile): binary per layanan, sama dengan job CI images.
 IMAGE_TAG            ?= dev
 INGEST_BINARIES      := ingest archive replay backfill
-GEO_BINARIES         := geo-processor import-regions
+GEO_BINARIES         := geo-processor import-regions latihan
+ALERT_BINARIES       := alert-engine
 REALTIME_BINARIES    := realtime-gateway
 K6_IMAGE             := grafana/k6:2.4.0
 KUBECONFORM_IMAGE    := ghcr.io/yannh/kubeconform:v0.7.0
@@ -27,6 +28,8 @@ GEO_DATABASE_URL ?= postgres://siaga_geo:$(SIAGA_GEO_PASSWORD)@localhost:$(POSTG
 # gantinya dicetak versi tersamar ini.
 # siaga_owner memiliki skema data pengguna dan hanya dipakai migrasi (ADR 0047).
 OWNER_DATABASE_URL ?= postgres://siaga_owner:$(SIAGA_OWNER_PASSWORD)@localhost:$(POSTGRES_PORT)/$(POSTGRES_DB)?sslmode=disable
+ALERT_DATABASE_URL ?= postgres://siaga_alert:$(SIAGA_ALERT_PASSWORD)@localhost:$(POSTGRES_PORT)/$(POSTGRES_DB)?sslmode=disable
+AKUN_DATABASE_URL ?= postgres://siaga_akun:$(SIAGA_AKUN_PASSWORD)@localhost:$(POSTGRES_PORT)/$(POSTGRES_DB)?sslmode=disable
 GOOSE_AKUN := go tool goose -dir ../../infra/db/migrations -table core.goose_db_version postgres
 GEO_DATABASE_URL_SAFE = postgres://siaga_geo:***@localhost:$(POSTGRES_PORT)/$(POSTGRES_DB)
 # core-api memakai role siaga_core: hanya SELECT di skema hazard, ref, ts (ADR 0029).
@@ -206,6 +209,16 @@ web: ## Jalankan web; data live bila make core dan make realtime jalan, selain i
 web-check: ## Periksa apakah web akan mendapat data langsung (core-api, siaran, izin asal halaman)
 	@scripts/web-check.sh
 
+alert: ## Jalankan alert-engine (butuh `make up migrate` dan stream HAZARD dari geo-processor); status di http://127.0.0.1:8086/status
+	@cd services/alert-engine && DATABASE_URL="$(ALERT_DATABASE_URL)" go run ./cmd/alert-engine
+
+latihan: ## Suntikkan gempa LATIHAN, hanya untuk akun yang ikut mode latihan (ARGS="-magnitudo 5.6 -lat -6.86 -lon 107.01 -tempat Cianjur")
+	@cd services/geo-processor && DATABASE_URL="$(GEO_DATABASE_URL)" go run ./cmd/latihan $(ARGS)
+
+ruas-sungai: ## Ambil alur sungai di sekitar titik pantau dari OpenStreetMap untuk peringatan banjir (ADR 0048; butuh internet, ±5 menit)
+	@python3 -c 'import shapely' 2>/dev/null || { echo "Pasang dulu: pip install --user shapely (atau sudo apt install python3-shapely)"; exit 1; }
+	@python3 scripts/bangun-geodata-peringatan.py sungai
+
 realtime: ## Jalankan realtime-gateway (butuh `make up` dan stream HAZARD dari `make geo`); ws://127.0.0.1:8085/v1/ws, SSE di /v1/events
 	@cd services/realtime-gateway && REALTIME_ORIGINS="$(or $(REALTIME_ORIGINS),http://localhost:3100)" go run ./cmd/realtime-gateway
 
@@ -327,6 +340,9 @@ test-integration: ## Test integrasi (butuh `make up migrate`; paket dijalankan b
 	@echo "test integrasi geo-processor ($(GEO_DATABASE_URL_SAFE))"
 	@cd services/geo-processor && SIAGA_TEST_DATABASE_URL="$(GEO_DATABASE_URL)" SIAGA_TEST_TILES_DATABASE_URL="$(TILES_DATABASE_URL)" \
 	  go test -race -count=1 -p 1 -tags integration ./...
+	@echo "test integrasi alert-engine"
+	@cd services/alert-engine && SIAGA_TEST_DATABASE_URL="$(GEO_DATABASE_URL)" SIAGA_TEST_AKUN_DATABASE_URL="$(AKUN_DATABASE_URL)" \
+	  SIAGA_TEST_ALERT_DATABASE_URL="$(ALERT_DATABASE_URL)" go test -race -count=1 -tags integration ./cmd/...
 	@echo "test hak akses data pengguna (RLS)"
 	@$(COMPOSE) exec -T postgres psql -Xq -v ON_ERROR_STOP=1 -U $(POSTGRES_USER) -d $(POSTGRES_DB) < infra/db/tests/akun.sql
 	@echo "test integrasi ingest (Garage http://127.0.0.1:$(or $(GARAGE_S3_PORT),3900))"
@@ -361,6 +377,8 @@ fuzz: ## Fuzzing singkat semua target fuzz (30 detik per target)
 	  go test $${t%%:*} -run='^$$' -fuzz="^$${t##*:}\$$" -fuzztime=30s || exit 1; done
 	@cd services/ingest && for t in ./internal/domain/ratelimit:FuzzWindowBound ./internal/domain/ratelimit:FuzzPriorityHeadroom ./internal/domain/ratelimit:FuzzAvailable ./internal/domain/schedule:FuzzNextBounds ./internal/domain/forecast:FuzzOrder ./internal/domain/warning:FuzzParseReferences ./internal/adapters/bmkg:FuzzParse ./internal/adapters/bmkg:FuzzParseCAPDocuments ./internal/adapters/bmkg:FuzzParseForecastDocument ./internal/adapters/usgs:FuzzParse ./internal/adapters/openmeteo:FuzzParse ./internal/domain/airquality:FuzzClean ./internal/adapters/firms:FuzzParseFIRMS ./internal/adapters/openaq:FuzzParseOpenAQ ./internal/domain/archivekey:FuzzParse ./internal/domain/archivebundle:FuzzParse ./internal/domain/retention:FuzzExpiredMonotone ./internal/app/replay:FuzzRunOrdered ./internal/domain/threshold:FuzzDailyMaxSum ./internal/domain/threshold:FuzzLevel ./internal/domain/firecluster:FuzzClusterLinked ./internal/domain/firecluster:FuzzEvaluateMonotone ./internal/adapters/quakeml:FuzzParse ./internal/domain/quakelabel:FuzzBuildOrderIndependent ./internal/adapters/dyfi:FuzzParseCells ./internal/app/capfeed:FuzzReplayRoundTrip; do \
 	  go test $${t%%:*} -run='^$$' -fuzz="^$${t##*:}\$$" -fuzztime=30s || exit 1; done
+	@cd services/alert-engine && for t in ./internal/domain/rule:FuzzReachCoversLevels ./internal/domain/rule:FuzzQuakeMonotone ./internal/adapters/hazardpb:FuzzDecode; do \
+	  go test $${t%%:*} -run='^$$' -fuzz="^$${t##*:}\$$" -fuzztime=30s || exit 1; done
 	@cd services/realtime-gateway && for t in ./internal/domain/h3cell:FuzzParse ./internal/domain/area:FuzzNearMonotone; do \
 	  go test $${t%%:*} -run='^$$' -fuzz="^$${t##*:}\$$" -fuzztime=30s || exit 1; done
 	@cd libs/go/platform && for t in ./otelx:FuzzValidTraceParent; do \
@@ -380,13 +398,16 @@ images: ## Build image ingest, geo-processor, realtime-gateway, dan core-api unt
 	docker buildx build -f deploy/images/go/Dockerfile --target realtime-gateway --load \
 	  --build-arg SERVICE=realtime-gateway --build-arg BINARIES="$(REALTIME_BINARIES)" \
 	  --build-arg VERSION="$$(git describe --always --dirty)" -t siaga-realtime-gateway:$(IMAGE_TAG) .
+	docker buildx build -f deploy/images/go/Dockerfile --target alert-engine --load \
+	  --build-arg SERVICE=alert-engine --build-arg BINARIES="$(ALERT_BINARIES)" \
+	  --build-arg VERSION="$$(git describe --always --dirty)" -t siaga-alert-engine:$(IMAGE_TAG) .
 	docker buildx build -f deploy/images/node/Dockerfile --target core-api --load \
 	  --build-arg VERSION="$$(git describe --always --dirty)" -t siaga-core-api:$(IMAGE_TAG) .
-	@docker image ls --format '{{.Repository}}:{{.Tag}}  {{.Size}}' | grep -E '^siaga-(ingest|geo-processor|realtime-gateway|core-api):$(IMAGE_TAG) '
+	@docker image ls --format '{{.Repository}}:{{.Tag}}  {{.Size}}' | grep -E '^siaga-(ingest|geo-processor|realtime-gateway|alert-engine|core-api):$(IMAGE_TAG) '
 
 images-smoke: images ## Uji asap image: binary jalan, core-api menjawab health check, user nonroot, folder migrasi lengkap
 	scripts/image-smoke.sh --ingest siaga-ingest:$(IMAGE_TAG) --geo siaga-geo-processor:$(IMAGE_TAG) --core siaga-core-api:$(IMAGE_TAG) \
-	  --realtime siaga-realtime-gateway:$(IMAGE_TAG)
+	  --realtime siaga-realtime-gateway:$(IMAGE_TAG) --alert siaga-alert-engine:$(IMAGE_TAG)
 
 k8s-check: secrets-check otelcol-check ## Render overlay Kubernetes lokal dan prod lalu validasi skemanya (kubeconform)
 	@test -f deploy/k8s/prod/secrets.enc.yaml || { echo "deploy/k8s/prod/secrets.enc.yaml belum ada: jalankan make secrets-prod"; exit 1; }
