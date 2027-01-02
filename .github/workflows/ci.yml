@@ -297,22 +297,26 @@ jobs:
           make -s db-cadangan JENIS=penuh
           UJI_MOUNT=uji-cadangan:/cadangan make -s db-pulih-uji
           # Setiap berkas cadangan harus berupa keluaran cipher (ADR 0046): diawali
-          # "Salted__", atau untuk bundel, yang tanpa penanda itu, bukan zstd terang.
+          # "Salted__". Bundel dan berkas .pgbi (tabel di atas 2 MiB) terenkripsi tanpa
+          # penanda itu; versi terangnya selalu diawali penanda zstd.
           docker run --rm -v uji-cadangan:/cadangan siaga-postgres:ci bash -euc '
             test -n "$(find /cadangan/postgres/aes -type f -path "*/bundle/*" -print -quit)"
             terang=$(find /cadangan/postgres -type f -print0 | while IFS= read -r -d "" f; do
               case "$f:$(od -An -tx1 -N8 "$f" | tr -d " \n")" in
               *:53616c7465645f5f) ;;
-              */bundle/*:28b52ffd*) echo "$f" ;;
-              */bundle/*) ;;
+              */bundle/*:28b52ffd* | *.pgbi:28b52ffd*) echo "$f" ;;
+              */bundle/*:* | *.pgbi:*) ;;
               *) echo "$f" ;;
               esac
             done)
             if [[ -n "$terang" ]]; then echo "tidak terenkripsi:"; echo "$terang"; exit 1; fi'
-          if docker run --rm -v uji-cadangan:/cadangan -e ARCHIVE_BACKUP_URL=file:///cadangan/raw \
-            siaga-postgres:ci bash -c 'PGDATA=/tmp/kosong siaga-pgbackrest pulih'; then
+          # Alasannya ikut diperiksa: galat lain juga membuat perintahnya gagal.
+          tanpa_kunci=$(docker run --rm -v uji-cadangan:/cadangan -e ARCHIVE_BACKUP_URL=file:///cadangan/raw \
+            siaga-postgres:ci bash -c 'PGDATA=/tmp/kosong siaga-pgbackrest pulih' 2>&1) && {
             echo "pemulihan tanpa kunci seharusnya ditolak"; exit 1
-          fi
+          }
+          echo "$tanpa_kunci"
+          grep -q "DB_BACKUP_CIPHER_PASS kosong" <<<"$tanpa_kunci"
       - name: Log cadangan bila gagal
         if: failure()
         run: docker logs siaga-cadangan-1; docker logs --tail 50 siaga-postgres-1
