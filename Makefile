@@ -215,6 +215,12 @@ alert: ## Jalankan alert-engine (butuh `make up migrate` dan stream HAZARD dari 
 latihan: ## Suntikkan gempa LATIHAN, hanya untuk akun yang ikut mode latihan (ARGS="-magnitudo 5.6 -lat -6.86 -lon 107.01 -tempat Cianjur")
 	@cd services/geo-processor && DATABASE_URL="$(GEO_DATABASE_URL)" go run ./cmd/latihan $(ARGS)
 
+alert-replay: ## Putar gempa historis lewat aturan peringatan (PRD T3), tulis docs/calibration/replay-peringatan.md
+	@scripts/fetch-calibration-data.sh
+	@cd services/alert-engine && go run ./cmd/alert-replay -katalog ../../.cache/calibration/bmkg/katalog_gempa/katalog_gempa.csv \
+	  -dyfi ../../docs/calibration/dirasakan-dyfi.csv -titik ../../docs/calibration/titik-kabkota-32.csv -keluar ../../docs/calibration/replay-peringatan.md
+	@pnpm exec prettier --write docs/calibration/replay-peringatan.md
+
 ruas-sungai: ## Ambil alur sungai di sekitar titik pantau dari OpenStreetMap untuk peringatan banjir (ADR 0048; butuh internet, ±5 menit)
 	@python3 -c 'import shapely' 2>/dev/null || { echo "Pasang dulu: pip install --user shapely (atau sudo apt install python3-shapely)"; exit 1; }
 	@python3 scripts/bangun-geodata-peringatan.py sungai

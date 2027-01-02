@@ -1,0 +1,29 @@
+# Titik wakil 27 kabupaten/kota Jawa Barat dari cahyadsn/wilayah_boundaries (MIT), untuk make alert-replay.
+kode,nama,lintang,bujur
+32.01,Kabupaten Bogor,-6.5598,106.7670
+32.02,Kabupaten Sukabumi,-7.0763,106.7076
+32.03,Kabupaten Cianjur,-7.1309,107.1592
+32.04,Kabupaten Bandung,-7.0976,107.6087
+32.05,Kabupaten Garut,-7.3594,107.7879
+32.06,Kabupaten Tasikmalaya,-7.4967,108.1416
+32.07,Kabupaten Ciamis,-7.2902,108.4286
+32.08,Kabupaten Kuningan,-7.0034,108.5598
+32.09,Kabupaten Cirebon,-6.7462,108.5522
+32.10,Kabupaten Majalengka,-6.8151,108.2572
+32.11,Kabupaten Sumedang,-6.8247,107.9813
+32.12,Kabupaten Indramayu,-6.4475,108.1690
+32.13,Kabupaten Subang,-6.4846,107.7318
+32.14,Kabupaten Purwakarta,-6.5953,107.4308
+32.15,Kabupaten Karawang,-6.2523,107.3543
+32.16,Kabupaten Bekasi,-6.2197,107.1217
+32.17,Kabupaten Bandung Barat,-6.8904,107.4150
+32.18,Kabupaten Pangandaran,-7.6356,108.5186
+32.71,Kota Bogor,-6.5935,106.7994
+32.72,Kota Sukabumi,-6.9399,106.9244
+32.73,Kota Bandung,-6.9192,107.6366
+32.74,Kota Cirebon,-6.7417,108.5533
+32.75,Kota Bekasi,-6.2808,106.9754
+32.76,Kota Depok,-6.3962,106.8168
+32.77,Kota Cimahi,-6.8863,107.5429
+32.78,Kota Tasikmalaya,-7.3605,108.2191
+32.79,Kota Banjar,-7.3770,108.5672
