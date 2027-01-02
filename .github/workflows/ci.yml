@@ -215,11 +215,15 @@ jobs:
         run: |
           cp .env.example .env
           sed -i 's/=ganti-saya/=ci-password/' .env
-          docker run -d --name pg --env-file .env -p 5432:5432 siaga-postgres:ci
-          # Lewat TCP: server sementara initdb hanya mendengar socket Unix, jadi
-          # pg_isready lewat socket bisa lulus tepat sebelum server itu dimatikan.
-          for i in $(seq 60); do docker exec pg pg_isready -h 127.0.0.1 -U postgres -d siaga && break; sleep 2; done
-          docker exec pg psql -U postgres -d siaga -tAc "select string_agg(extname, ',' order by extname) from pg_extension"
+          # Lewat Compose, sama dengan laptop, termasuk cadangannya (ADR 0045).
+          # Tujuannya volume Docker, bukan B2: CI tidak memegang key cadangan.
+          sed -i 's#^ARCHIVE_BACKUP_URL=.*#ARCHIVE_BACKUP_URL=file:///cadangan/raw#' .env
+          docker tag siaga-postgres:ci siaga-postgres:local
+          docker volume create uji-cadangan
+          docker run --rm -u 0 -v uji-cadangan:/cadangan siaga-postgres:ci chown postgres /cadangan
+          docker compose -f deploy/compose/compose.lite.yaml -f deploy/compose/compose.ci.yaml --env-file .env \
+            up -d --no-build --wait postgres cadangan
+          docker exec siaga-postgres-1 psql -U postgres -d siaga -tAc "select string_agg(extname, ',' order by extname) from pg_extension"
       - name: Migrasi naik, turun, naik
         working-directory: services/geo-processor
         env:
@@ -253,7 +257,7 @@ jobs:
           scripts/fetch-region-data.sh 32
           cd services/geo-processor
           go run ./cmd/import-regions -source ../../.cache/wilayah_boundaries/db -province 32
-          count=$(docker exec pg psql -U postgres -d siaga -tAc "select count(*) from ref.region where code like '32%'")
+          count=$(docker exec siaga-postgres-1 psql -U postgres -d siaga -tAc "select count(*) from ref.region where code like '32%'")
           echo "wilayah Jawa Barat: $count"
           test "$count" -ge 6600
       # Martin asli (image yang sama dengan Compose) terhadap fungsi tile migrasi
@@ -270,6 +274,14 @@ jobs:
             docker logs martin
             exit 1
           fi
+      # Database berisi hasil semua langkah di atas dipulihkan dari cadangannya.
+      - name: Cadangan dan uji pulih PostgreSQL
+        run: |
+          make -s db-cadangan JENIS=penuh
+          UJI_MOUNT=uji-cadangan:/cadangan make -s db-pulih-uji
+      - name: Log cadangan bila gagal
+        if: failure()
+        run: docker logs siaga-cadangan-1; docker logs --tail 50 siaga-postgres-1
       - name: Pindai kerentanan image
         # Dipin ke commit, bukan tag: tag action pihak ketiga bisa dipindah.
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
