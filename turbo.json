@@ -5,6 +5,11 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
+    "@siaga/web#build": {
+      "dependsOn": ["^build"],
+      "env": ["CORE_API_URL", "NEXT_PUBLIC_REALTIME_URL", "NEXT_PUBLIC_SITE_URL"],
+      "outputs": [".next/**", "!.next/cache/**"]
+    },
     "typecheck": {
       "dependsOn": ["^build"]
     },

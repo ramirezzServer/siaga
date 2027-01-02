@@ -130,7 +130,7 @@ grid-list: regions-fetch ## Bangun ulang simpul grid 0,25° Open-Meteo ingest (P
 	  -grid-out ../ingest/internal/adapters/sitelist/data/grid025_$(PROVINCE).txt
 
 ##@ Pipa data
-.PHONY: web core realtime ingest ingest-record geo calibrate-dedup dedup-labels felt-radius river-snap flood-threshold rain-threshold fire-threshold calibration-copy archive-ls archive-verify archive-upload archive-backup archive-backup-verify archive-restore archive-prune archive-maintain backup-setup replay backfill-openaq
+.PHONY: web core realtime web-check ingest ingest-record geo calibrate-dedup dedup-labels felt-radius river-snap flood-threshold rain-threshold fire-threshold calibration-copy archive-ls archive-verify archive-upload archive-backup archive-backup-verify archive-restore archive-prune archive-maintain backup-setup replay backfill-openaq
 ingest: ## Jalankan ingest (butuh `make up`); arsip ke Garage, status di http://127.0.0.1:8081/status
 	cd services/ingest && INGEST_ARCHIVE_URL="$(INGEST_ARCHIVE_URL)" go run ./cmd/ingest
 
@@ -195,6 +195,9 @@ geo: ## Jalankan geo-processor (butuh `make up seed`); status di http://127.0.0.
 
 web: ## Jalankan web; data live bila make core dan make realtime jalan, selain itu data contoh; http://localhost:3100
 	@pnpm --filter "@siaga/web^..." run build && pnpm --filter @siaga/web run dev
+
+web-check: ## Periksa apakah web akan mendapat data langsung (core-api, siaran, izin asal halaman)
+	@scripts/web-check.sh
 
 realtime: ## Jalankan realtime-gateway (butuh `make up` dan stream HAZARD dari `make geo`); ws://127.0.0.1:8085/v1/ws, SSE di /v1/events
 	@cd services/realtime-gateway && REALTIME_ORIGINS="$(or $(REALTIME_ORIGINS),http://localhost:3100)" go run ./cmd/realtime-gateway
