@@ -1,10 +1,12 @@
 "use client";
 
-import { gerak, namaBahaya, TandaTingkat, tingkat as tokenTingkat } from "@siaga/ui";
+import { gerak, TandaTingkat } from "@siaga/ui";
 import * as m from "motion/react-m";
 import type { CSSProperties } from "react";
 
+import { useKamus } from "@/bahasa/konteks";
 import type { Kejadian } from "@/lib/kejadian";
+import { judul, sebutTingkat } from "@/lib/sebut";
 
 import { useJangkar, usePanggung } from "./panggung";
 
@@ -22,13 +24,16 @@ export function Penanda({
   onPilih?: (k: Kejadian) => void;
   onSorot?: (k: Kejadian | undefined) => void;
 }) {
-  const { kanvas, datar } = usePanggung();
+  const { kanvas, datar, wilayah } = usePanggung();
+  const b = useKamus();
+  // Info hanya catatan; penandanya tidak boleh menutupi yang butuh perhatian.
+  const kecil = k.level === 1 && !terpilih;
   const pasang = useJangkar({ x: k.x, y: k.y, angkat: 1 });
   return (
     <div
       ref={pasang}
       className="jangkar"
-      data-lapis={terpilih ? "atas" : undefined}
+      data-lapis={terpilih ? "atas" : aktif ? k.level : 0}
       data-datar={datar || undefined}
       style={datar ? ({ "--x": k.x, "--y": k.y } as CSSProperties) : undefined}
     >
@@ -37,7 +42,8 @@ export function Penanda({
         className="penanda"
         data-terpilih={terpilih}
         data-aktif={aktif}
-        aria-label={`${tokenTingkat[k.level].nama}, ${namaBahaya[k.kind]}: ${k.title}`}
+        data-kecil={kecil || undefined}
+        aria-label={`${sebutTingkat(k, b)}: ${judul(k, b, wilayah)}`}
         aria-pressed={terpilih}
         initial={{ scale: 0, y: -26 }}
         animate={{
@@ -57,7 +63,7 @@ export function Penanda({
         onFocus={() => onSorot?.(k)}
         onBlur={() => onSorot?.(undefined)}
       >
-        <TandaTingkat tingkat={k.level} jenis={k.kind} ukuran={36} />
+        <TandaTingkat tingkat={k.level} jenis={k.kind} ukuran={kecil ? 24 : 36} />
       </m.button>
     </div>
   );

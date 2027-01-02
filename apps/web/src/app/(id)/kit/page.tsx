@@ -1,3 +1,5 @@
+import "./kit.css";
+
 import type { Metadata } from "next";
 
 import { Kit } from "./kit";

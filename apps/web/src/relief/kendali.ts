@@ -9,6 +9,33 @@ export interface PendengarKendali {
 }
 
 const SERET_MIN = 5;
+/** Jeda sebelum klik dianggap tunggal; klik ganda berarti mendekat, bukan memilih tempat. */
+const JEDA_KLIK = 230;
+/** Jendela pengukuran kecepatan seret, dan laju pengereman luncurannya. */
+const JENDELA_LUNCUR = 90;
+const LAJU_LUNCUR = 4.2;
+
+/**
+ * Sasaran luncuran setelah seret dilepas: titik berhenti bila kecepatannya meluruh dengan
+ * laju `LAJU_LUNCUR`, dibatasi supaya sentakan kecil tidak melempar peta ke provinsi lain.
+ */
+export function luncuran(
+  jejak: readonly { readonly saat: number; readonly x: number; readonly y: number }[],
+  kini: number,
+  jarak: number,
+): Titik | undefined {
+  const baru = jejak.filter((j) => kini - j.saat <= JENDELA_LUNCUR);
+  const [a, b] = [baru[0], baru.at(-1)];
+  if (!a || !b || b.saat - a.saat < 12) return undefined;
+  const dt = (b.saat - a.saat) / 1000;
+  const [vx, vy] = [(b.x - a.x) / dt, (b.y - a.y) / dt];
+  const laju = Math.hypot(vx, vy);
+  // Lebih lambat dari ini, pengguna sedang menaruh peta, bukan melemparnya.
+  if (laju < jarak * 0.12) return undefined;
+  const maks = jarak * 0.55;
+  const k = Math.min(1 / LAJU_LUNCUR, maks / laju);
+  return { x: vx * k, y: vy * k };
+}
 
 /**
  * Gerakan tangan di atas peta: seret untuk menggeser, klik kanan atau Shift+seret untuk
@@ -23,7 +50,11 @@ export function pasangKendali(
   const jari = new Map<number, Titik>();
   let pegang: Titik | undefined;
   let awal: { titik: Titik; pose: Pose; putar: boolean; geser: boolean } | undefined;
-  let cubit: { jarak: number; sudut: number; pose: Pose } | undefined;
+  let cubit: { jarak: number; sudut: number; pose: Pose; pegang: Titik | undefined } | undefined;
+  /** Jejak pusat pandang selama seret, untuk luncuran. */
+  let jejak: { saat: number; x: number; y: number }[] = [];
+  let tungguKlik: ReturnType<typeof setTimeout> | undefined;
+  const tengah = (a: Titik, b: Titik): Titik => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
   const lokal = (e: { clientX: number; clientY: number }): Titik => {
     const r = el.getBoundingClientRect();
@@ -49,11 +80,13 @@ export function pasangKendali(
         jarak: Math.hypot(a.x - b.x, a.y - b.y),
         sudut: Math.atan2(b.y - a.y, b.x - a.x),
         pose: adegan.pose,
+        pegang: adegan.bidang((a.x + b.x) / 2, (a.y + b.y) / 2),
       };
       awal = undefined;
       return;
     }
     pegang = adegan.bidang(t.x, t.y);
+    jejak = [];
     awal = {
       titik: t,
       pose: adegan.pose,
@@ -72,12 +105,24 @@ export function pasangKendali(
       const [a, b] = [...jari.values()] as [Titik, Titik];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
       const sudut = Math.atan2(b.y - a.y, b.x - a.x);
+      const p = adegan.pose;
+      const jarak = Math.min(
+        JARAK_MAKS,
+        Math.max(adegan.jarakMin, (cubit.pose.jarak * cubit.jarak) / Math.max(d, 1)),
+      );
+      // Tempat di antara dua jari tetap di antara dua jari, juga saat keduanya bergeser.
+      const m = tengah(a, b);
+      const g = adegan.bidang(m.x, m.y);
+      const s = 1 - jarak / p.jarak;
+      const pusat =
+        g && cubit.pegang
+          ? {
+              x: p.x + (g.x - p.x) * s + (cubit.pegang.x - g.x) * 0.5,
+              y: p.y + (g.y - p.y) * s + (cubit.pegang.y - g.y) * 0.5,
+            }
+          : { x: p.x, y: p.y };
       adegan.keposisi(
-        {
-          ...cubit.pose,
-          jarak: (cubit.pose.jarak * cubit.jarak) / d,
-          azimut: cubit.pose.azimut - (sudut - cubit.sudut),
-        },
+        { ...cubit.pose, ...pusat, jarak, azimut: cubit.pose.azimut - (sudut - cubit.sudut) },
         18,
       );
       return;
@@ -105,19 +150,27 @@ export function pasangKendali(
     if (!pegang || !kini) return;
     const p = adegan.pose;
     // Titik yang dipegang tetap di bawah jari.
-    adegan.keposisi(
-      { ...p, x: p.x + (pegang.x - kini.x) * 0.5, y: p.y + (pegang.y - kini.y) * 0.5 },
-      22,
-    );
+    const x = p.x + (pegang.x - kini.x) * 0.5;
+    const y = p.y + (pegang.y - kini.y) * 0.5;
+    jejak.push({ saat: e.timeStamp, x, y });
+    if (jejak.length > 24) jejak.shift();
+    adegan.keposisi({ ...p, x, y }, 22);
   };
   const naik = (e: PointerEvent) => {
     if (!jari.delete(e.pointerId)) return;
     delete el.dataset["seret"];
     if (awal && !awal.geser && !awal.putar && e.type === "pointerup") {
       const titik = adegan.ambil(awal.titik.x, awal.titik.y);
-      if (titik) dengar.klik?.(titik, awal.titik);
+      const layar = awal.titik;
+      clearTimeout(tungguKlik);
+      if (titik)
+        tungguKlik = setTimeout(() => {
+          dengar.klik?.(titik, layar);
+        }, JEDA_KLIK);
     } else if (awal?.geser) {
-      adegan.keposisi(adegan.pose, 7);
+      const p = adegan.pose;
+      const l = awal.putar || adegan.tanpaGerak ? undefined : luncuran(jejak, e.timeStamp, p.jarak);
+      adegan.keposisi(l ? { ...p, x: p.x + l.x, y: p.y + l.y } : p, l ? LAJU_LUNCUR : 7);
     }
     awal = undefined;
     cubit = undefined;
@@ -134,6 +187,7 @@ export function pasangKendali(
     dekat(lokal(e), Math.exp(d * (e.ctrlKey ? 0.009 : 0.0022)), 10);
   };
   const ganda = (e: MouseEvent) => {
+    clearTimeout(tungguKlik);
     dekat(lokal(e), e.shiftKey ? 1.9 : 0.5, 7);
   };
   const tombol = (e: KeyboardEvent) => {
@@ -174,6 +228,7 @@ export function pasangKendali(
   el.addEventListener("keydown", tombol);
   el.addEventListener("contextmenu", cegah);
   return () => {
+    clearTimeout(tungguKlik);
     el.removeEventListener("pointerdown", turun);
     el.removeEventListener("pointermove", gerak);
     el.removeEventListener("pointerup", naik);

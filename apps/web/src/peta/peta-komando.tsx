@@ -1,44 +1,48 @@
 "use client";
 
-import {
-  gerak,
-  IkonBahaya,
-  namaBahaya,
-  TandaTingkat,
-  tingkat as tokenTingkat,
-  type Tingkat,
-} from "@siaga/ui";
+import { gerak, IkonBahaya, TandaTingkat, tingkat as tokenTingkat, type Tingkat } from "@siaga/ui";
 import { AnimatePresence, useDragControls } from "motion/react";
 import * as m from "motion/react-m";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { useKamus } from "@/bahasa/konteks";
 import type { Skenario } from "@/contoh/skenario";
 import { useData } from "@/data/penyedia";
 import { useTerdampak } from "@/data/terdampak";
+import { diLembar } from "@/data/ubah";
 import { CariKelurahan } from "@/lib/cari-kelurahan";
 import {
   aktifPada,
-  ambangBanjir,
+  alurBanjir,
   areaCuaca,
+  jendelaHujan,
   kmTerdampak,
-  langkah,
-  nilaiBanjir,
-  satuanBanjir,
   sudahTerjadi,
   type Kejadian,
 } from "@/lib/kejadian";
 import { Kepala } from "@/lib/kepala";
 import { useLokasi } from "@/lib/lokasi";
+import {
+  angkaBanjir,
+  genting,
+  judul,
+  judulKelompok,
+  kapan,
+  kelompokkan,
+  keterangan,
+  langkah,
+  puncakBanjir,
+  sebutTingkat,
+} from "@/lib/sebut";
 import { Tautan } from "@/lib/tautan";
-import { angka, desimal, hari, jam, lalu } from "@/lib/waktu";
 import { LabelPeta } from "@/panggung/label";
 import { useJangkar, usePanggung } from "@/panggung/panggung";
 import { Penanda } from "@/panggung/penanda";
 import { JangkauanDatar } from "@/panggung/peta-datar";
 import type { TitikPeta } from "@/relief/adegan";
-import type { Kelurahan } from "@/relief/data";
+import { kelurahanDi, muatIndeksKelurahan, type Kelurahan } from "@/relief/data";
 import { KM_PER_PX, type Titik } from "@/relief/geo";
-import { jarakUntuk, poseAwal } from "@/relief/kamera";
+import { FOV, JARAK_MAKS, jarakUntuk, poseAwal } from "@/relief/kamera";
 import { pasangKendali } from "@/relief/kendali";
 
 import { GarisWaktu } from "./garis-waktu";
@@ -46,12 +50,6 @@ import { MenuTampilan } from "./menu-tampilan";
 
 type JenisLapisan = "quake" | "weather" | "flood" | "fire";
 const semuaLapisan: JenisLapisan[] = ["quake", "weather", "flood", "fire"];
-const namaLapisan: Record<JenisLapisan, string> = {
-  quake: "Gempa",
-  weather: "Hujan",
-  flood: "Sungai",
-  fire: "Titik api",
-};
 
 type Singkap = "intip" | "setengah" | "penuh";
 
@@ -71,10 +69,7 @@ function useLebar(): boolean {
   return lebar;
 }
 
-/** "Gempa, ..." di tengah kalimat; singkatan seperti "USGS" tidak berubah. */
-const awalKecil = (t: string) =>
-  /^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t;
-
+/** Cadangan selama indeks batas belum termuat. */
 const terdekat = (semua: readonly Kelurahan[], t: Titik): Kelurahan | undefined => {
   let hasil: Kelurahan | undefined;
   let min = Infinity;
@@ -85,14 +80,24 @@ const terdekat = (semua: readonly Kelurahan[], t: Titik): Kelurahan | undefined 
   return hasil;
 };
 
-const poseSemua = (lebar: boolean) => ({
-  ...poseAwal,
-  y: 455,
-  miring: 0.5,
-  jarak: lebar ? 1360 : 2100,
-});
+/** Separuh lebar provinsi di peta, ditambah tepi tipis. */
+const SEPARUH_JABAR = 515;
+
+/** Seluruh provinsi di bagian layar yang tidak tertutup panel. */
+const poseSemua = (lebar: boolean) => {
+  const bebas = (window.innerWidth - (lebar ? 392 : 0)) / window.innerHeight;
+  const muat = SEPARUH_JABAR / Math.tan((FOV * Math.PI) / 360) / bebas;
+  return {
+    ...poseAwal,
+    x: 562,
+    y: 455,
+    miring: 0.5,
+    jarak: Math.min(JARAK_MAKS, Math.max(1300, muat)),
+  };
+};
 
 export function PetaKomando() {
+  const b = useKamus();
   const { adegan, kanvas, wilayah, datar } = usePanggung();
   const { lokasi, setLokasi } = useLokasi();
   const lebar = useLebar();
@@ -118,10 +123,7 @@ export function PetaKomando() {
     [sk, lapisan, waktu],
   );
   const aktif = useMemo(
-    () =>
-      tampil
-        .filter((k) => aktifPada(k, waktu))
-        .sort((a, b) => b.level - a.level || b.occurred_at.localeCompare(a.occurred_at)),
+    () => tampil.filter((k) => aktifPada(k, waktu)).sort((a, b) => genting(a, b)),
     [tampil, waktu],
   );
   const lewat = useMemo(
@@ -144,7 +146,7 @@ export function PetaKomando() {
   const lebarPanel = 392;
   useEffect(() => {
     if (!adegan) return;
-    if (lebar) adegan.setRuang(lebarPanel / 2, -48);
+    if (lebar) adegan.setRuang(lebarPanel / 2, -78);
     else adegan.setRuang(0, singkap === "intip" ? -70 : -window.innerHeight * 0.24);
   }, [adegan, lebar, singkap]);
 
@@ -173,12 +175,12 @@ export function PetaKomando() {
     if (!adegan) return;
     const status: Partial<Record<string, Tingkat>> = {};
     for (const k of aktif) {
-      const s = k.flood?.river;
+      const s = alurBanjir(k, wilayah?.sungai);
       // Satu sungai bisa punya beberapa titik pantau; yang tertinggi yang mewarnainya.
       if (s) status[s] = Math.max(status[s] ?? 1, k.level) as Tingkat;
     }
     adegan.setSungai(status, lapisan.has("flood"));
-  }, [adegan, kunciSungai, lapisan]);
+  }, [adegan, kunciSungai, lapisan, wilayah]);
 
   // Gempa yang baru terjadi saat garis waktu diputar merambat di peta.
   const waktuLama = useRef(waktu);
@@ -233,6 +235,11 @@ export function PetaKomando() {
       if (!k) return;
       setSingkap((s) => (s === "intip" ? "setengah" : s));
       if (!adegan) return;
+      // Gempa jauh yang terasa sampai sini: tunjukkan provinsinya, bukan laut di luar peta.
+      if (!diLembar(k)) {
+        adegan.terbangKe(poseSemua(lebar), 1.7);
+        return;
+      }
       const r = k.quake
         ? (k.quake.felt_radius_km / KM_PER_PX) * 0.95
         : k.kind === "weather"
@@ -244,14 +251,14 @@ export function PetaKomando() {
         {
           x: ke.x,
           y: ke.y,
-          jarak: jarakUntuk(r, adegan.aspek),
+          jarak: Math.min(jarakUntuk(r, adegan.aspek), poseSemua(lebar).jarak),
           azimut: 0,
           miring: k.kind === "weather" ? 0.78 : 0.62,
         },
         1.7,
       );
     },
-    [adegan, guncang, lengkapi],
+    [adegan, guncang, lengkapi, lebar],
   );
 
   // Rincian yang menyusul setelah kejadian dipilih: gelombangnya digambar saat radiusnya ada.
@@ -293,33 +300,52 @@ export function PetaKomando() {
     };
   }, [adegan, lokasi]);
 
+  const indeks = useRef<Uint16Array>(undefined);
+  useEffect(() => {
+    let batal = false;
+    muatIndeksKelurahan().then(
+      (i) => {
+        if (!batal) indeks.current = i;
+      },
+      () => undefined,
+    );
+    return () => {
+      batal = true;
+    };
+  }, []);
+
+  // Lewat ref: memasang ulang pendengar saat data berubah memutus seretan yang sedang berjalan.
+  const pilihTempat = useRef<(k: Kelurahan | undefined) => void>(() => undefined);
+  useEffect(() => {
+    pilihTempat.current = (k) => {
+      if (!k) {
+        buka(undefined);
+        return;
+      }
+      sudahDatang.current = true;
+      setLokasi(k);
+      setKunciPilih(undefined);
+      guncang(undefined, false);
+      setSingkap((s) => (s === "intip" ? "setengah" : s));
+    };
+  }, [buka, guncang, setLokasi]);
+
   useEffect(() => {
     if (!kanvas || !adegan || !wilayah) return;
+    const cari = (t: Titik) =>
+      indeks.current
+        ? kelurahanDi(indeks.current, wilayah.kelurahan, t)
+        : terdekat(wilayah.kelurahan, t);
     return pasangKendali(kanvas, adegan, {
       arah: (t, layar) => {
         adegan.sorotKab(t?.kab ?? -1);
-        setTunjuk(
-          t && !t.laut && t.kab >= 0
-            ? { layar, t, kel: terdekat(wilayah.kelurahan, t) }
-            : undefined,
-        );
+        setTunjuk(t && !t.laut && t.kab >= 0 ? { layar, t, kel: cari(t) } : undefined);
       },
       klik: (t) => {
-        if (t.laut || t.kab < 0) {
-          buka(undefined);
-          return;
-        }
-        const k = terdekat(wilayah.kelurahan, t);
-        if (k) {
-          sudahDatang.current = true;
-          setLokasi(k);
-          setKunciPilih(undefined);
-          guncang(undefined, false);
-          setSingkap((s) => (s === "intip" ? "setengah" : s));
-        }
+        pilihTempat.current(t.laut || t.kab < 0 ? undefined : cari(t));
       },
     });
-  }, [kanvas, adegan, wilayah, buka, guncang, setLokasi]);
+  }, [kanvas, adegan, wilayah]);
 
   useEffect(() => {
     return () => {
@@ -366,6 +392,13 @@ export function PetaKomando() {
     adegan?.terbangKe(poseSemua(lebar), 1.4);
   };
 
+  const sungaiPilih = pilih && alurBanjir(pilih, wilayah?.sungai);
+  const seSungai = sungaiPilih
+    ? aktif.filter((k) => k !== pilih && alurBanjir(k, wilayah?.sungai) === sungaiPilih)
+    : [];
+  const penting = aktif.filter((k) => k.level > 1);
+  const info = aktif.filter((k) => k.level === 1);
+
   const isiPanel = (
     <AnimatePresence mode="wait" initial={false}>
       {pilih ? (
@@ -380,6 +413,8 @@ export function PetaKomando() {
           <RingkasKejadian
             k={pilih}
             waktu={waktu}
+            seSungai={seSungai}
+            onPilih={buka}
             onTutup={() => {
               buka(undefined);
             }}
@@ -412,22 +447,38 @@ export function PetaKomando() {
             />
           )}
           <Daftar
-            judul="Sedang berlangsung"
+            judul={
+              waktu < sk.selesai - 60_000
+                ? b.peta.saatItu(`${b.f.hari(waktu)}, ${b.f.jam(waktu)}`)
+                : b.peta.berlangsung
+            }
             kosong={
               keadaan === "memuat"
-                ? "Memuat data terbaru."
-                : "Tidak ada kejadian aktif pada waktu ini."
+                ? b.peta.memuat
+                : lapisan.size === 0
+                  ? b.peta.kosongLapisan
+                  : b.landing.aman
             }
-            isi={aktif}
+            isi={penting}
             waktu={waktu}
             onPilih={buka}
             onSorot={setSorot}
           />
+          {info.length > 0 && (
+            <details className="daftar-info">
+              <summary>
+                <strong>{b.peta.info(b.f.angka(info.length))}</strong>
+                <span>{b.peta.infoKet}</span>
+              </summary>
+              <Daftar isi={info} waktu={waktu} onPilih={buka} onSorot={setSorot} />
+            </details>
+          )}
           {lewat.length > 0 && (
             <Daftar
-              judul="Sudah berakhir"
+              judul={b.peta.sudahBerakhir}
               isi={lewat}
               waktu={waktu}
+              batas={5}
               onPilih={buka}
               onSorot={setSorot}
               redup
@@ -441,7 +492,7 @@ export function PetaKomando() {
 
   return (
     <div className="komando" data-lebar={lebar}>
-      <h1 className="sr">Peta bahaya Jawa Barat</h1>
+      <h1 className="sr">{b.peta.judul}</h1>
       <LabelPeta />
       <div className="lapisan-penanda">
         {datar && wilayah && (
@@ -453,22 +504,24 @@ export function PetaKomando() {
         )}
         <AnimatePresence>
           {(adegan ?? datar) &&
-            tampil.map((k) => (
-              <Penanda
-                key={k.kunci}
-                kejadian={k}
-                aktif={aktifPada(k, waktu)}
-                terpilih={pilih?.kunci === k.kunci}
-                onPilih={buka}
-                onSorot={setSorot}
-              />
-            ))}
+            tampil
+              .filter(diLembar)
+              .map((k) => (
+                <Penanda
+                  key={k.kunci}
+                  kejadian={k}
+                  aktif={aktifPada(k, waktu)}
+                  terpilih={pilih?.kunci === k.kunci}
+                  onPilih={buka}
+                  onSorot={setSorot}
+                />
+              ))}
         </AnimatePresence>
         {adegan && lokasi && <PinLokasi key={`${lokasi.kodeKecamatan}${lokasi.nama}`} k={lokasi} />}
       </div>
 
       {lebar ? (
-        <aside className="panel" aria-label="Kejadian">
+        <aside className="panel" aria-label={b.peta.panel}>
           <Kepala nada="kertas" />
           <div className="panel-cari">
             <CariKelurahan onPilih={keTempat} />
@@ -484,7 +537,13 @@ export function PetaKomando() {
           <LembarBawah
             singkap={singkap}
             onSingkap={setSingkap}
-            ringkas={`${aktif.length} kejadian berlangsung`}
+            ringkas={
+              penting.length > 0
+                ? b.peta.ringkas(b.f.angka(kelompokkan(penting).length))
+                : keadaan === "memuat"
+                  ? b.peta.memuat
+                  : b.peta.ringkasKosong
+            }
           >
             {isiPanel}
           </LembarBawah>
@@ -492,14 +551,14 @@ export function PetaKomando() {
       )}
 
       <div className="alat">
-        <div className="saklar" role="group" aria-label="Lapisan peta">
+        <div className="saklar" role="group" aria-label={b.peta.lapisan}>
           {semuaLapisan.map((l) => {
             const nyala = lapisan.has(l);
             return (
               <button
                 key={l}
                 type="button"
-                aria-label={namaLapisan[l]}
+                aria-label={b.peta.namaLapisan[l]}
                 aria-pressed={nyala}
                 onClick={() => {
                   setLapisan((s) => {
@@ -510,7 +569,7 @@ export function PetaKomando() {
                 }}
               >
                 <IkonBahaya jenis={l} ukuran={18} />
-                <span>{namaLapisan[l]}</span>
+                <span>{b.peta.namaLapisan[l]}</span>
               </button>
             );
           })}
@@ -519,10 +578,10 @@ export function PetaKomando() {
       </div>
 
       {!datar && (
-        <div className="zum" role="group" aria-label="Pandangan peta">
+        <div className="zum" role="group" aria-label={b.peta.pandangan}>
           <button
             type="button"
-            aria-label="Perbesar"
+            aria-label={b.peta.perbesar}
             onClick={() => adegan?.keposisi({ ...adegan.pose, jarak: adegan.pose.jarak * 0.65 }, 7)}
           >
             <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -531,7 +590,7 @@ export function PetaKomando() {
           </button>
           <button
             type="button"
-            aria-label="Perkecil"
+            aria-label={b.peta.perkecil}
             onClick={() => adegan?.keposisi({ ...adegan.pose, jarak: adegan.pose.jarak / 0.65 }, 7)}
           >
             <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -541,7 +600,7 @@ export function PetaKomando() {
           <Kompas />
           <button
             type="button"
-            aria-label="Lihat seluruh Jawa Barat"
+            aria-label={b.peta.semua}
             onClick={() => adegan?.terbangKe(poseSemua(lebar), 1.3)}
           >
             <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -565,7 +624,7 @@ export function PetaKomando() {
             <span>
               {tunjuk.kel.kecamatan}, {tunjuk.kel.kabupaten}
             </span>
-            <span>{angka(tunjuk.t.tinggi)} m di atas laut</span>
+            <span>{b.peta.diAtasLaut(b.f.angka(tunjuk.t.tinggi))}</span>
           </m.div>
         )}
       </AnimatePresence>
@@ -596,6 +655,7 @@ export function PetaKomando() {
 }
 
 function Kompas() {
+  const b = useKamus();
   const { adegan } = usePanggung();
   const jarum = useRef<SVGGElement>(null);
   useEffect(() => {
@@ -610,7 +670,7 @@ function Kompas() {
   return (
     <button
       type="button"
-      aria-label="Hadapkan ke utara"
+      aria-label={b.peta.utara}
       onClick={() => adegan?.terbangKe({ ...adegan.pose, azimut: 0 }, 0.7)}
     >
       <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -644,64 +704,85 @@ function PinLokasi({ k }: { k: Kelurahan }) {
 }
 
 function Daftar({
-  judul,
+  judul: kepala,
   isi,
   waktu,
   kosong,
+  batas = Infinity,
   redup = false,
   onPilih,
   onSorot,
 }: {
-  judul: string;
+  judul?: string;
   isi: readonly Kejadian[];
   waktu: number;
   kosong?: string;
+  /** Jumlah baris sebelum tombol "tampilkan lagi". */
+  batas?: number;
   redup?: boolean;
   onPilih: (k: Kejadian) => void;
   onSorot: (k: Kejadian | undefined) => void;
 }) {
+  const b = useKamus();
+  const { wilayah } = usePanggung();
+  const [semua, setSemua] = useState(false);
+  const kelompok = useMemo(() => kelompokkan(isi), [isi]);
+  const sisa = semua ? 0 : Math.max(0, kelompok.length - batas);
   return (
     <section className="daftar" data-redup={redup}>
-      <h2>
-        {judul} <span>{isi.length}</span>
-      </h2>
+      {kepala && <h2>{kepala}</h2>}
       {isi.length === 0 && kosong && <p className="daftar-kosong">{kosong}</p>}
       <ul>
         <AnimatePresence initial={false}>
-          {isi.map((k) => (
-            <m.li
-              key={k.kunci}
-              layout="position"
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.26, ease: gerak.lapis }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  onPilih(k);
-                }}
-                onPointerEnter={() => {
-                  onSorot(k);
-                }}
-                onPointerLeave={() => {
-                  onSorot(undefined);
-                }}
+          {kelompok.slice(0, kelompok.length - sisa).map((g) => {
+            const k = g.utama;
+            return (
+              <m.li
+                key={k.kunci}
+                layout="position"
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.26, ease: gerak.lapis }}
               >
-                <TandaTingkat tingkat={k.level} jenis={k.kind} ukuran={36} />
-                <span className="daftar-isi">
-                  <strong>{k.title}</strong>
-                  <span>
-                    {tokenTingkat[k.level].nama}, {lalu(k.occurred_at, waktu)}
-                    {k.contoh && <em>contoh</em>}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onPilih(k);
+                  }}
+                  onPointerEnter={() => {
+                    onSorot(k);
+                  }}
+                  onPointerLeave={() => {
+                    onSorot(undefined);
+                  }}
+                >
+                  <TandaTingkat tingkat={k.level} jenis={k.kind} ukuran={36} />
+                  <span className="daftar-isi">
+                    <strong>{judulKelompok(g, b, wilayah)}</strong>
+                    <span>
+                      {keterangan(k, waktu, b)}
+                      {g.lain.length > 0 && `, ${b.sebut.titik(g.lain.length + 1)}`}
+                      {k.contoh && <em>{b.peta.contoh}</em>}
+                    </span>
                   </span>
-                </span>
-              </button>
-            </m.li>
-          ))}
+                </button>
+              </m.li>
+            );
+          })}
         </AnimatePresence>
       </ul>
+      {sisa > 0 && (
+        <button
+          type="button"
+          className="daftar-lagi"
+          onClick={() => {
+            setSemua(true);
+          }}
+        >
+          {b.peta.lainnya(b.f.angka(sisa))}
+        </button>
+      )}
     </section>
   );
 }
@@ -719,18 +800,41 @@ function PeriksaLokasi({
   onTerbang: () => void;
   onHapus: () => void;
 }) {
+  const b = useKamus();
+  const t = b.peta.lokasi;
   const { wilayah } = usePanggung();
-  const kena = wilayah
-    ? aktif.flatMap((k) => {
-        const km = kmTerdampak(k, lokasi, wilayah.sungai);
-        return km === undefined ? [] : [{ k, km }];
-      })
-    : [];
+  const jarak = new Map<Kejadian, number>();
+  for (const k of wilayah ? aktif : []) {
+    const km = wilayah && kmTerdampak(k, lokasi, wilayah.sungai);
+    if (km !== undefined) jarak.set(k, km);
+  }
+  // Dua titik pantau di sungai yang sama cukup disebut sekali.
+  const kena = kelompokkan([...jarak.keys()]).map((g) => g.utama);
   const teratas = kena[0];
+  const sebut = (k: Kejadian) => {
+    const km = jarak.get(k) ?? 0;
+    const teks = km < 1 ? t.dekat : b.f.km(km);
+    switch (k.kind) {
+      case "quake":
+        return t.gempa(b.f.desimal(k.magnitude ?? 0), teks);
+      case "weather":
+        return t.hujan;
+      case "flood":
+        return t.sungai(k.flood?.river ?? b.waktu.sungai, teks);
+      case "fire":
+      case "aq":
+        return t.api(teks);
+    }
+  };
   return (
     <section className="lokasi" aria-live="polite">
       <header>
-        <button type="button" className="lokasi-nama" onClick={onTerbang}>
+        <button
+          type="button"
+          className="lokasi-nama"
+          title={t.terbang(lokasi.nama)}
+          onClick={onTerbang}
+        >
           <strong>{lokasi.nama}</strong>
           <span>
             {lokasi.kecamatan}, {lokasi.kabupaten}
@@ -739,7 +843,7 @@ function PeriksaLokasi({
         <button
           type="button"
           className="tutup"
-          aria-label={`Hapus ${lokasi.nama}`}
+          aria-label={b.peta.hapus(lokasi.nama)}
           onClick={onHapus}
         >
           <Silang />
@@ -747,9 +851,9 @@ function PeriksaLokasi({
       </header>
       {teratas ? (
         <>
-          <p className="lokasi-langkah">{langkah(teratas.k.kind, teratas.k.level)}</p>
+          <p className="lokasi-langkah">{teratas.level === 1 ? t.pantau : langkah(teratas, b)}</p>
           <ul>
-            {kena.map(({ k, km }) => (
+            {kena.map((k) => (
               <li key={k.kunci}>
                 <button
                   type="button"
@@ -759,13 +863,7 @@ function PeriksaLokasi({
                 >
                   <TandaTingkat tingkat={k.level} jenis={k.kind} ukuran={26} />
                   <span>
-                    {k.kind === "quake"
-                      ? `Gempa M${desimal(k.magnitude ?? 0)}, pusatnya ${angka(Math.round(km))} km dari sini`
-                      : k.kind === "weather"
-                        ? "Di dalam wilayah peringatan hujan"
-                        : k.kind === "flood"
-                          ? `${k.flood?.river ?? "Sungai"} ${km < 1 ? "kurang dari 1" : angka(Math.round(km))} km dari sini`
-                          : `Titik api ${angka(Math.round(km))} km dari sini`}
+                    <strong>{sebutTingkat(k, b)}.</strong> {sebut(k)}
                   </span>
                 </button>
               </li>
@@ -773,7 +871,7 @@ function PeriksaLokasi({
           </ul>
         </>
       ) : (
-        <p>Tidak ada kejadian aktif yang menjangkau tempat ini.</p>
+        <p>{t.aman}</p>
       )}
     </section>
   );
@@ -793,54 +891,81 @@ export function Silang() {
   );
 }
 
+/** Angka pokok kejadian: paling banyak empat baris, tanpa istilah model. */
+function faktaPokok(k: Kejadian, b: ReturnType<typeof useKamus>): [string, string][] {
+  const t = b.peta.fakta;
+  const { angka, desimal, jam, hari } = b.f;
+  if (k.quake) {
+    const q = k.quake;
+    return [
+      [t.magnitudo, desimal(q.magnitude)],
+      [t.kedalaman, `${angka(q.depth_km)} km`],
+      [
+        t.terasa,
+        q.felt_radius_km > 0 ? `±${angka(Math.round(q.felt_radius_km))} km` : t.tidakTerasa,
+      ],
+      ...(q.tsunami === "unknown"
+        ? []
+        : ([[t.tsunami, q.tsunami === "none" ? t.tsunamiTidak : t.tsunamiYa]] as [
+            string,
+            string,
+          ][])),
+    ];
+  }
+  if (k.flood) {
+    const f = k.flood;
+    const { tengah, atas, ambang, tingkat } = angkaBanjir(k);
+    const nilai = (n: number | undefined) =>
+      n === undefined ? t.belumAda : `${angka(n)} ${b.satuan[f.unit]}`;
+    const puncak = puncakBanjir(k);
+    return [
+      [f.indicator === "discharge" ? t.puncakDebit : t.puncakHujan(jendelaHujan(f)), nilai(tengah)],
+      ...(atas === undefined ? [] : ([[t.bisaSampai, nilai(atas)]] as [string, string][])),
+      [t.ambang(b.tingkat[tingkat]), nilai(ambang)],
+      ...(puncak ? ([[t.hariPuncak, hari(puncak)]] as [string, string][]) : []),
+    ];
+  }
+  if (k.weather)
+    return [
+      [t.mulai, `${hari(k.occurred_at)}, ${jam(k.occurred_at)}`],
+      [t.berakhir, `${hari(k.expires_at)}, ${jam(k.expires_at)}`],
+      [t.luas, `${angka(Math.round(k.weather.area_km2))} km²`],
+    ];
+  if (k.fire)
+    return [
+      [t.deteksi, angka(k.fire.detection_count)],
+      [t.terakhir, `${hari(k.fire.last_detected_at)}, ${jam(k.fire.last_detected_at)}`],
+    ];
+  return [[t.terjadi, `${hari(k.occurred_at)}, ${jam(k.occurred_at)}`]];
+}
+
 function RingkasKejadian({
   k,
   waktu,
+  seSungai,
+  onPilih,
   onTutup,
   onUlang,
 }: {
   k: Kejadian;
   waktu: number;
+  /** Titik pantau lain di sungai yang sama. */
+  seSungai: readonly Kejadian[];
+  onPilih: (k: Kejadian) => void;
   onTutup: () => void;
   onUlang: () => void;
 }) {
+  const b = useKamus();
+  const { wilayah } = usePanggung();
   const { daftar = [], jumlah = 0 } = useTerdampak(k, 3);
   const t = tokenTingkat[k.level];
-  const f = k.flood;
-  const puncak = f?.days.find((d) => d.date === f.peak_date);
-  const ambang = f && ambangBanjir(f);
-  const fakta: [string, string][] = k.quake
-    ? [
-        ["Magnitudo", desimal(k.quake.magnitude)],
-        ["Kedalaman", `${angka(k.quake.depth_km)} km`],
-        [
-          "Terasa sampai",
-          k.quake.felt_radius_km > 0
-            ? `±${angka(Math.round(k.quake.felt_radius_km))} km`
-            : "tidak terasa",
-        ],
-      ]
-    : f
-      ? [
-          [
-            f.indicator === "discharge" ? "Puncak debit" : "Puncak hujan",
-            puncak ? `${angka(nilaiBanjir(f, puncak))} ${satuanBanjir[f.unit]}` : "belum ada",
-          ],
-          ["Ambang Siaga", ambang ? `${angka(ambang.siaga)} ${satuanBanjir[f.unit]}` : "tidak ada"],
-          ["Hari puncak", hari(f.peak_date ?? k.occurred_at)],
-        ]
-      : k.weather
-        ? [
-            ["Mulai", jam(k.occurred_at)],
-            ["Berakhir", jam(k.expires_at)],
-            ["Luas", `${angka(k.weather.area_km2)} km²`],
-          ]
-        : k.fire
-          ? [
-              ["Deteksi", String(k.fire.detection_count)],
-              ["Terakhir terlihat", jam(k.fire.last_detected_at)],
-            ]
-          : [["Terjadi", jam(k.occurred_at)]];
+  const jangkau = b.peta.jangkau(
+    b.f.angka(jumlah),
+    daftar
+      .slice(0, 3)
+      .map((x) => x.nama)
+      .join(", "),
+  );
   return (
     <article className="ringkas">
       <button type="button" className="kembali" onClick={onTutup}>
@@ -854,112 +979,145 @@ function RingkasKejadian({
             strokeLinejoin="round"
           />
         </svg>
-        Semua kejadian
+        {b.peta.kembali}
       </button>
       <header style={{ background: t.warna, color: t.tinta }}>
         <TandaTingkat tingkat={k.level} jenis={k.kind} ukuran={44} />
         <p>
-          <strong>{t.nama}</strong>
-          <span>
-            {namaBahaya[k.kind]},{" "}
-            {aktifPada(k, waktu) ? lalu(k.occurred_at, waktu) : "sudah berakhir"}
-          </span>
+          <strong>{sebutTingkat(k, b)}</strong>
+          <span>{[b.bahaya[k.kind], kapan(k, waktu, b)].filter(Boolean).join(", ")}</span>
         </p>
       </header>
-      <h2>{k.title}</h2>
-      <p className="ringkas-langkah">{langkah(k.kind, k.level)}</p>
+      <h2>{judul(k, b, wilayah)}</h2>
+      {aktifPada(k, waktu) && <p className="ringkas-langkah">{langkah(k, b)}</p>}
+      {!diLembar(k) && <p>{b.peta.luarPeta}</p>}
       <dl>
-        {fakta.map(([a, b]) => (
+        {faktaPokok(k, b).map(([a, c]) => (
           <div key={a}>
             <dt>{a}</dt>
-            <dd>{b}</dd>
+            <dd>{c}</dd>
           </div>
         ))}
       </dl>
+      {k.flood?.indicator === "rainfall" && <p>{b.peta.hujanDas}</p>}
       {jumlah > 0 && daftar.length > 0 && (
         <p>
-          Perkiraan menjangkau <strong>{angka(jumlah)}</strong> kelurahan dan desa, antara lain{" "}
-          {daftar
-            .slice(0, 3)
-            .map((x) => x.nama)
-            .join(", ")}
-          .
+          {jangkau[0]}
+          <strong>{jangkau[1]}</strong>
+          {jangkau[2]}
         </p>
       )}
       <div className="ringkas-tombol">
         <Tautan href={`/kejadian/${k.kunci}`} className="tombol">
-          Buka rincian
+          {b.peta.rincian}
         </Tautan>
         {k.quake && k.quake.felt_radius_km > 0 && (
           <button type="button" className="tombol tombol-garis" onClick={onUlang}>
-            Ulangi gelombang
+            {b.peta.ulang}
           </button>
         )}
       </div>
+      {seSungai.length > 0 && (
+        <section className="ringkas-lain">
+          <h3>{b.peta.titikLain}</h3>
+          <ul>
+            {seSungai.map((x) => (
+              <li key={x.kunci}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onPilih(x);
+                  }}
+                >
+                  <TandaTingkat tingkat={x.level} ukuran={22} />
+                  <span>
+                    <strong>{judul(x, b).split(", ").slice(1).join(", ") || judul(x, b)}</strong>{" "}
+                    {keterangan(x, waktu, b)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <p className="ringkas-sumber">
-        Sumber:{" "}
-        {
-          {
-            bmkg: "BMKG",
-            usgs: "USGS",
-            openmeteo:
-              k.flood?.indicator === "rainfall" ? "Open-Meteo, ECMWF IFS" : "Open-Meteo, GloFAS v4",
-            openaq: "OpenAQ",
-            firms: "NASA FIRMS",
-            drill: "Latihan",
-          }[k.primary_source]
-        }
-        {k.contoh && ". Kejadian ini contoh untuk tahap desain, bukan data nyata"}.
+        {b.peta.sumber}:{" "}
+        {k.flood
+          ? k.flood.indicator === "rainfall"
+            ? b.peta.modelHujan
+            : b.peta.modelDebit
+          : b.sumber[k.primary_source]}
+        .{k.contoh && ` ${b.peta.sumberContoh}`}
       </p>
     </article>
   );
 }
 
+function useLuring(): boolean {
+  const [luring, setLuring] = useState(false);
+  useEffect(() => {
+    const atur = () => {
+      setLuring(!navigator.onLine);
+    };
+    atur();
+    window.addEventListener("online", atur);
+    window.addEventListener("offline", atur);
+    return () => {
+      window.removeEventListener("online", atur);
+      window.removeEventListener("offline", atur);
+    };
+  }, []);
+  return luring;
+}
+
 /** Menyebut terus terang data apa yang sedang dilihat. */
 function KabarData({ arsip }: { arsip: boolean }) {
+  const { peta: t } = useKamus();
   const { keadaan, siaran } = useData();
+  const luring = useLuring();
   if (arsip) return null;
   if (keadaan === "contoh")
     return (
       <p className="kabar-data" data-jenis="contoh">
-        <strong>Ini data contoh.</strong> Server SIAGA sedang tidak terjangkau. Halaman ini beralih
-        ke data langsung begitu tersambung lagi.
+        <strong>{t.kabarContoh[0]}</strong> {t.kabarContoh[1]}
       </p>
     );
-  if (keadaan === "live" && siaran !== "tersambung")
+  if (keadaan === "live" && (luring || siaran !== "tersambung"))
     return (
       <p className="kabar-data" data-jenis="jeda">
-        Siaran langsung terputus. Data diperbarui tiap menit sampai tersambung lagi.
+        {luring ? t.kabarLuring : t.kabarJeda}
       </p>
     );
   return null;
 }
 
 function KeadaanSumber({ arsip }: { arsip: boolean }) {
+  const b = useKamus();
   const { sumber } = useData();
   const telat = arsip ? [] : sumber.filter((s) => s.keadaan === "terlambat");
   return (
     <section className="keadaan">
       {telat.map((s) => (
-        <p key={s.nama}>
-          <strong>Data {s.nama} terlambat.</strong>{" "}
-          {s.menit === undefined
-            ? "Belum pernah diterima"
-            : `Terakhir diterima ${s.menit < 90 ? `${Math.round(s.menit)} menit` : `${Math.round(s.menit / 60)} jam`} lalu`}
-          , jadi {awalKecil(s.isi)} mungkin belum lengkap.
+        <p key={s.id}>
+          <strong>{b.peta.telat(s.nama)}</strong>{" "}
+          {b.peta.telatIsi(
+            s.menit === undefined ? undefined : b.f.lalu(-s.menit * 60_000, 0),
+            b.isiSumber[s.id].toLowerCase(),
+          )}
         </p>
       ))}
+      <p>{b.peta.atribusi}</p>
       <p>
-        Gempa: BMKG, USGS. Cuaca: BMKG. Sungai: Open-Meteo, GloFAS. Titik api: NASA FIRMS. Tinggi
-        sebagian bangunan adalah perkiraan.
+        {b.peta.bukanResmi}
+        <a href="tel:112">112</a>.
       </p>
-      <p>Bukan layanan resmi. Darurat: 112.</p>
     </section>
   );
 }
 
 const jarakSingkap: Record<Singkap, () => number> = {
-  intip: () => window.innerHeight - 168,
+  // HP mendatar terlalu pendek untuk mengintipkan baris pertama daftar.
+  intip: () => window.innerHeight - (window.innerHeight <= 520 ? 60 : 168),
   setengah: () => window.innerHeight * 0.46,
   penuh: () => 52,
 };
@@ -975,17 +1133,26 @@ function LembarBawah({
   ringkas: string;
   children: React.ReactNode;
 }) {
+  const { peta: t } = useKamus();
   const kendali = useDragControls();
-  const [siap, setSiap] = useState(false);
+  // Tinggi layar berubah saat HP diputar atau papan ketik muncul; posisi lembar ikut.
+  const [tinggi, setTinggi] = useState(0);
   useEffect(() => {
-    setSiap(true);
+    const atur = () => {
+      setTinggi(window.innerHeight);
+    };
+    atur();
+    window.addEventListener("resize", atur);
+    return () => {
+      window.removeEventListener("resize", atur);
+    };
   }, []);
-  if (!siap) return null;
+  if (tinggi === 0) return null;
   const urut: Singkap[] = ["penuh", "setengah", "intip"];
   return (
     <m.section
       className="lembar-bawah"
-      aria-label="Kejadian"
+      aria-label={t.panel}
       drag="y"
       dragControls={kendali}
       dragListener={false}
@@ -1005,6 +1172,7 @@ function LembarBawah({
       <button
         type="button"
         className="gagang"
+        aria-label={`${ringkas}. ${singkap === "intip" ? t.buka : t.tutup}`}
         aria-expanded={singkap !== "intip"}
         onPointerDown={(e) => {
           kendali.start(e);

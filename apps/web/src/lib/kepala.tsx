@@ -2,7 +2,9 @@
 
 import * as m from "motion/react-m";
 
-import { Tautan, useJalur } from "./tautan";
+import { useKamus } from "@/bahasa/konteks";
+
+import { Tautan, TautanBahasa, useJalur } from "./tautan";
 
 /** Lambang: tiga lapis kontur yang juga terbaca sebagai gelombang. */
 export function Lambang({ ukuran = 30 }: { ukuran?: number }) {
@@ -15,20 +17,21 @@ export function Lambang({ ukuran = 30 }: { ukuran?: number }) {
   );
 }
 
-const menu = [
-  ["/", "Beranda"],
-  ["/peta", "Peta"],
-] as const;
-
 export function Kepala({ nada }: { nada: "laut" | "kertas" }) {
+  const b = useKamus();
   const jalur = useJalur();
+  const menu = [
+    ["/", b.menu.beranda],
+    ["/peta", b.menu.peta],
+    ["/tentang", b.menu.tentang],
+  ] as const;
   return (
     <header className="kepala" data-nada={nada}>
-      <Tautan href="/" className="kepala-nama" aria-label="SIAGA Jawa Barat, beranda">
+      <Tautan href="/" className="kepala-nama" aria-label={b.menu.keBeranda}>
         <Lambang />
         <span>SIAGA</span>
       </Tautan>
-      <nav aria-label="Utama">
+      <nav aria-label={b.menu.label}>
         {menu.map(([ke, nama]) => {
           const di = jalur === ke;
           return (
@@ -38,6 +41,7 @@ export function Kepala({ nada }: { nada: "laut" | "kertas" }) {
             </Tautan>
           );
         })}
+        <TautanBahasa className="kepala-bahasa" />
       </nav>
     </header>
   );

@@ -4,18 +4,15 @@ import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useEffect, useRef, useState } from "react";
 
+import { useKamus } from "@/bahasa/konteks";
 import { usePanggung, type PilihanMutu } from "@/panggung/panggung";
 
-const mutu: [PilihanMutu, string, string][] = [
-  ["otomatis", "Otomatis", "Menyesuaikan perangkat"],
-  ["ringan", "Ringan", "Hemat baterai dan data"],
-  ["standar", "Standar", "Medan dan bangunan 3D"],
-  ["ultra", "Ultra", "Paling tajam, lebih boros baterai"],
-];
+const mutu: PilihanMutu[] = ["otomatis", "ringan", "standar", "ultra"];
 
 /** Tema, permukaan, dan tingkat detail. Pilihan pengguna selalu menang atas deteksi otomatis. */
 export function MenuTampilan() {
   const { tema, setTema, citra, setCitra, mutu: kini, mutuNyata, setMutu } = usePanggung();
+  const { tampilan: t0 } = useKamus();
   const [buka, setBuka] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -38,7 +35,7 @@ export function MenuTampilan() {
       <button
         type="button"
         className="tampilan-tombol"
-        aria-label="Tampilan"
+        aria-label={t0.tombol}
         aria-expanded={buka}
         onClick={() => {
           setBuka((b) => !b);
@@ -53,7 +50,7 @@ export function MenuTampilan() {
             strokeLinecap="round"
           />
         </svg>
-        <span>Tampilan</span>
+        <span>{t0.tombol}</span>
       </button>
       <AnimatePresence>
         {buka && (
@@ -65,7 +62,7 @@ export function MenuTampilan() {
             transition={{ duration: 0.16 }}
           >
             <fieldset>
-              <legend>Warna</legend>
+              <legend>{t0.warna}</legend>
               <div className="pilihan-dua">
                 {(["siang", "malam"] as const).map((t) => (
                   <label key={t}>
@@ -77,13 +74,13 @@ export function MenuTampilan() {
                         setTema(t);
                       }}
                     />
-                    <span>{t === "siang" ? "Siang" : "Malam"}</span>
+                    <span>{t0[t]}</span>
                   </label>
                 ))}
               </div>
             </fieldset>
             <fieldset>
-              <legend>Permukaan</legend>
+              <legend>{t0.permukaan}</legend>
               <div className="pilihan-dua">
                 {(["satelit", "lukisan"] as const).map((c) => (
                   <label key={c}>
@@ -95,14 +92,14 @@ export function MenuTampilan() {
                         setCitra(c);
                       }}
                     />
-                    <span>{c === "satelit" ? "Satelit" : "Lukisan"}</span>
+                    <span>{t0[c]}</span>
                   </label>
                 ))}
               </div>
             </fieldset>
             <fieldset>
-              <legend>Detail peta</legend>
-              {mutu.map(([id, nama, ket]) => (
+              <legend>{t0.detail}</legend>
+              {mutu.map((id) => (
                 <label key={id} className="pilihan-baris">
                   <input
                     type="radio"
@@ -113,11 +110,11 @@ export function MenuTampilan() {
                     }}
                   />
                   <span>
-                    <strong>{nama}</strong>
+                    <strong>{t0.mutu[id][0]}</strong>
                     <span>
                       {id === "otomatis" && kini === "otomatis"
-                        ? `${ket}, sekarang ${mutuNyata}`
-                        : ket}
+                        ? t0.sekarang(t0.mutu[id][1], t0.mutu[mutuNyata][0].toLowerCase())
+                        : t0.mutu[id][1]}
                     </span>
                   </span>
                 </label>

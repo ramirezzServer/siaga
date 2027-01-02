@@ -132,8 +132,20 @@
   will-change: transform;
 }
 
-.jangkar[data-lapis="atas"] {
+.jangkar[data-lapis="2"] {
+  z-index: 1;
+}
+
+.jangkar[data-lapis="3"] {
+  z-index: 2;
+}
+
+.jangkar[data-lapis="4"] {
   z-index: 3;
+}
+
+.jangkar[data-lapis="atas"] {
+  z-index: 4;
 }
 
 /* Jangkar bertumpu di titiknya; anaknya yang dipusatkan. */
@@ -277,6 +289,23 @@
   filter: drop-shadow(0 2px 3px rgb(5 16 46 / 0.45));
 }
 
+.penanda {
+  transition: scale var(--sedang) var(--lapis);
+}
+
+.jangkar[data-tindih] {
+  z-index: 0;
+}
+
+.jangkar[data-tindih] .penanda:not(:focus-visible) {
+  scale: 0.36;
+  pointer-events: none;
+}
+
+.penanda[data-kecil] {
+  margin: -12px 0 0 -12px;
+}
+
 .penanda .tanda-bentuk {
   stroke: #fff;
   stroke-width: 2.4;
@@ -348,4 +377,17 @@
 .kabar[data-ada="true"] {
   opacity: 1;
   translate: -50% 0;
+}
+
+/* Layar sedang: panel menyisakan terlalu sedikit ruang untuk atribusi satu baris. */
+@media (min-width: 900px) and (max-width: 1279px) {
+  body:has(.komando) .atribusi-lebar {
+    display: none;
+  }
+
+  body:has(.komando) .atribusi-sempit {
+    display: block;
+    z-index: 6;
+    max-width: 340px;
+  }
 }

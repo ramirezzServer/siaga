@@ -401,7 +401,7 @@
   position: fixed;
   z-index: 2;
   inset: 0 auto 0 0;
-  width: min(43vw, 720px);
+  width: clamp(620px, 43vw, 720px);
   pointer-events: none;
 }
 
@@ -416,8 +416,9 @@
   .tirai {
     /* Bidang yang sama, diputar: tepinya jadi menghadap ke atas. */
     inset: auto auto 0 0;
-    width: 62svh;
+    width: var(--tirai-tinggi, 62svh);
     height: 100vw;
+    transition: width 0.5s var(--lapis);
     transform-origin: 0 100%;
     transform: translateX(100vw) rotate(-90deg);
   }
@@ -450,5 +451,58 @@
 
   .profil svg {
     max-height: 110px;
+  }
+}
+
+.ringkasan strong {
+  text-wrap: balance;
+}
+
+.ringkasan-aman {
+  padding: 14px 0;
+  border-bottom: 1px solid rgb(255 255 255 / 0.35);
+}
+
+.ringkasan-kaki {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 24px;
+  margin: 4px 0 14px;
+  font-size: 0.9375rem;
+}
+
+.ringkasan-kaki a,
+.ringkasan-kaki span {
+  min-height: 40px;
+  align-content: center;
+  color: inherit;
+}
+
+.sdg {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sdg li {
+  display: grid;
+  grid-template-columns: 4rem 1fr;
+  align-items: baseline;
+  padding: 12px 0;
+  border-top: 1px solid var(--garis);
+}
+
+.sdg strong {
+  font-size: 1.75rem;
+  font-stretch: 125%;
+  line-height: 1;
+}
+
+/* Tablet: teks dipersempit supaya tidak keluar dari tirai. */
+@media (min-width: 900px) and (max-width: 1199px) {
+  .babak-isi {
+    width: min(100%, 25rem);
   }
 }

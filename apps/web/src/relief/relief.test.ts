@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { diDalam, jarakKeGarisKm, jarakKm, keLatLon, kePeta } from "./geo";
+import { kelurahanDi } from "./data";
+import { diDalam, jarakKeGarisKm, jarakKm, keLatLon, kePeta, LEBAR, TINGGI } from "./geo";
+import { luncuran } from "./kendali";
 import { antara, jarakUntuk, jepitPose, poseAwal, susul, type Pose } from "./kamera";
 
 describe("geo", () => {
@@ -54,5 +56,32 @@ describe("kamera", () => {
   it("pose dijepit ke wilayah data, jarak cukup untuk memuat radius", () => {
     expect(jepitPose({ ...jauh, x: -500, miring: 3 })).toMatchObject({ x: 20 });
     expect(jarakUntuk(200, 0.5)).toBeGreaterThan(jarakUntuk(200, 1.6));
+  });
+});
+
+describe("indeks kelurahan", () => {
+  it("menerjemahkan titik peta ke kelurahan, dan kosong di luar peta", () => {
+    const semua = [{ nama: "A" }, { nama: "B" }] as never;
+    const indeks = new Uint16Array(LEBAR * 2 * TINGGI * 2);
+    indeks[LEBAR * 2 * 3 + 5] = 2;
+    expect(kelurahanDi(indeks, semua, { x: 2.6, y: 1.7 })).toEqual({ nama: "B" });
+    expect(kelurahanDi(indeks, semua, { x: 2, y: 1.7 })).toBeUndefined();
+    expect(kelurahanDi(indeks, semua, { x: -1, y: 0 })).toBeUndefined();
+  });
+});
+
+describe("luncuran seret", () => {
+  const jejak = (kecepatan: number) =>
+    Array.from({ length: 6 }, (_, i) => ({ saat: i * 16, x: (kecepatan * i * 16) / 1000, y: 0 }));
+  it("meneruskan lemparan searah dan membatasinya", () => {
+    const l = luncuran(jejak(800), 80, 1000);
+    expect(l?.x).toBeGreaterThan(100);
+    expect(l?.y).toBe(0);
+    expect(luncuran(jejak(50_000), 80, 1000)?.x).toBeCloseTo(550);
+  });
+  it("berhenti di tempat bila jari sudah diam atau geraknya pelan", () => {
+    expect(luncuran(jejak(800), 400, 1000)).toBeUndefined();
+    expect(luncuran(jejak(50), 80, 1000)).toBeUndefined();
+    expect(luncuran([], 0, 1000)).toBeUndefined();
   });
 });

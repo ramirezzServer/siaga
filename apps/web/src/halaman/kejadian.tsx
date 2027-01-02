@@ -3,11 +3,15 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
+import type { Kamus } from "@/bahasa/id";
 import { semuaKejadian } from "@/contoh/skenario";
 import { dariRincian } from "@/data/ubah";
 import { DetailKejadian } from "@/kejadian/detail";
 import { KejadianGagal } from "@/kejadian/gagal";
 import type { Kejadian } from "@/lib/kejadian";
+import { judul, langkah, sebutTingkat } from "@/lib/sebut";
+
+import { alamat } from "./akar";
 
 interface Props {
   params: Promise<{ kunci: string }>;
@@ -35,16 +39,24 @@ const cari = cache(async (kunci: string): Promise<Kejadian | "tidak-ada" | "gaga
   }
 });
 
-export function generateStaticParams() {
-  return semuaKejadian.map((k) => ({ kunci: k.kunci }));
+export const kunciStatis = () => semuaKejadian.map((k) => ({ kunci: k.kunci }));
+
+export async function metadataKejadian({ params }: Props, b: Kamus): Promise<Metadata> {
+  const { kunci } = await params;
+  const k = await cari(kunci);
+  if (typeof k === "string") return { title: b.meta.kejadian };
+  const title = judul(k, b);
+  // Kalimat yang muncul saat tautannya dibagikan: seberapa genting dan apa yang dilakukan.
+  const description = `${sebutTingkat(k, b)}. ${langkah(k, b)}`;
+  return {
+    title,
+    description,
+    alternates: alamat(b, `/kejadian/${kunci}`),
+    openGraph: { title, description, images: ["/pratinjau.png"] },
+  };
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const k = await cari((await params).kunci);
-  return { title: typeof k === "string" ? "Kejadian" : k.title };
-}
-
-export default async function Halaman({ params }: Props) {
+export async function HalamanKejadian({ params }: Props) {
   const k = await cari((await params).kunci);
   if (k === "tidak-ada") notFound();
   if (k === "gagal") return <KejadianGagal />;

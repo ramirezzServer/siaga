@@ -4,6 +4,7 @@ import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
+import { useKamus } from "@/bahasa/konteks";
 import { usePanggung } from "@/panggung/panggung";
 import type { Kelurahan } from "@/relief/data";
 
@@ -12,13 +13,14 @@ import { cariKelurahan } from "./cari";
 /** Kotak pencarian kelurahan (pola combobox ARIA). */
 export function CariKelurahan({
   onPilih,
-  contoh = "Cari kelurahan atau desa",
+  contoh,
 }: {
   onPilih: (k: Kelurahan) => void;
   contoh?: string;
 }) {
   const { wilayah } = usePanggung();
   const id = useId();
+  const { cari: t, kode } = useKamus();
   const [kueri, setKueri] = useState("");
   const [buka, setBuka] = useState(false);
   const [tunjuk, setTunjuk] = useState(0);
@@ -66,12 +68,12 @@ export function CariKelurahan({
         ref={masukan}
         type="text"
         role="combobox"
-        aria-label="Cari kelurahan, desa, atau kecamatan"
+        aria-label={t.label}
         aria-expanded={tampil}
         aria-controls={`${id}-daftar`}
         aria-autocomplete="list"
         aria-activedescendant={tampil && hasil.length > 0 ? `${id}-${tunjuk}` : undefined}
-        placeholder={contoh}
+        placeholder={contoh ?? t.contoh}
         value={kueri}
         autoComplete="off"
         spellCheck={false}
@@ -88,12 +90,35 @@ export function CariKelurahan({
         }}
         onKeyDown={tombol}
       />
+      {kueri !== "" && (
+        <button
+          type="button"
+          className="cari-hapus"
+          aria-label={t.hapus}
+          onPointerDown={(e) => {
+            e.preventDefault();
+          }}
+          onClick={() => {
+            setKueri("");
+            masukan.current?.focus();
+          }}
+        >
+          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+            <path
+              d="M5 5l10 10M15 5L5 15"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          </svg>
+        </button>
+      )}
       <AnimatePresence>
         {tampil && (
           <m.ul
             id={`${id}-daftar`}
             role="listbox"
-            aria-label="Hasil pencarian"
+            aria-label={t.hasil}
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
@@ -109,24 +134,22 @@ export function CariKelurahan({
                   setTunjuk(i);
                 }}
                 onPointerDown={(e) => {
-                  // Sebelum blur, supaya daftar belum tertutup.
+                  // Kotaknya tidak boleh kehilangan fokus, supaya daftar belum tertutup.
                   e.preventDefault();
+                }}
+                // Bukan saat jari menyentuh: menggulir daftar di HP ikut terhitung memilih.
+                onClick={() => {
                   pilih(k);
                 }}
               >
                 <strong>{k.nama}</strong>
                 <span>
-                  Kec. {k.kecamatan}, {k.kabupaten}
+                  {kode === "id" && "Kec. "}
+                  {k.kecamatan}, {k.kabupaten}
                 </span>
               </li>
             ))}
-            {hasil.length === 0 && (
-              <li className="cari-kosong">
-                {wilayah
-                  ? "Tidak ada di Jawa Barat. Coba nama kecamatannya."
-                  : "Daftar kelurahan sedang dimuat."}
-              </li>
-            )}
+            {hasil.length === 0 && <li className="cari-kosong">{wilayah ? t.kosong : t.memuat}</li>}
           </m.ul>
         )}
       </AnimatePresence>

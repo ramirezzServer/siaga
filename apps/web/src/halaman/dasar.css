@@ -165,6 +165,33 @@ h2 {
   color: var(--tinta);
 }
 
+.kepala nav .kepala-bahasa {
+  min-width: 44px;
+  font-size: 0.875rem;
+  letter-spacing: 0.02em;
+}
+
+.kepala nav .kepala-bahasa::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: 18px;
+  border-left: 1px solid currentColor;
+  opacity: 0.35;
+}
+
+/* Di kepala yang sempit, lambang sudah menuju beranda. */
+.panel .kepala nav a:first-child,
+.detail-lembar .kepala nav a:first-child {
+  display: none;
+}
+
+@media (max-width: 599px) {
+  .kepala nav a:first-child {
+    display: none;
+  }
+}
+
 .kepala-garis {
   position: absolute;
   inset: auto 12px 6px;
@@ -202,6 +229,17 @@ h2 {
   border-radius: var(--sudut-kecil);
   background: var(--kertas);
   color: var(--tinta);
+}
+
+.cari-hapus {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--tinta2);
 }
 
 .cari input::placeholder {
@@ -246,7 +284,8 @@ h2 {
   *,
   *::before,
   *::after {
-    transition-duration: 0.01ms !important;
+    /* Bukan 0,01 md: nilai itu memasang transisi pada semua elemen dan membuat jarum macet. */
+    transition-duration: 0s !important;
     animation-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }

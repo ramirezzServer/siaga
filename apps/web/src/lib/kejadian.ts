@@ -1,8 +1,7 @@
 import type { HazardDetail } from "@siaga/api-client";
-import type { Tingkat } from "@siaga/ui";
 
 import type { Kelurahan, Sungai } from "@/relief/data";
-import { diDalam, jarakKeGarisKm, jarakKm, kePeta, KM_PER_PX, type Titik } from "@/relief/geo";
+import { diDalam, jarakKeGarisKm, jarakKm, KM_PER_PX, type Titik } from "@/relief/geo";
 
 /** Kejadian sesuai kontrak core-api, ditambah posisi di peta relief. */
 export interface Kejadian extends HazardDetail, Titik {
@@ -65,7 +64,8 @@ export function kmTerdampak(k: Kejadian, t: Titik, sungai: Sungai): number | und
 
 /** Ruas sungai 25 km di sekitar titik pantau: bagian yang diwakili satu titik. */
 export function ruasDekat(k: Kejadian, sungai: Sungai): readonly number[] | undefined {
-  const alur = k.flood?.river ? sungai.alur[k.flood.river] : undefined;
+  const nama = alurBanjir(k, sungai);
+  const alur = nama ? sungai.alur[nama] : undefined;
   if (!alur) return undefined;
   const hasil: number[] = [];
   for (let i = 0; i + 1 < alur.length; i += 2) {
@@ -79,17 +79,28 @@ export function ruasDekat(k: Kejadian, sungai: Sungai): readonly number[] | unde
 export const areaCuaca = (k: Kejadian) =>
   (k.cincin ?? []).map((garis, i) => ({ id: `${k.kunci}-${i}`, garis, tingkat: k.level }));
 
-/** Nilai penentu banjir hari itu: debit, atau hujan 24 jam untuk indeks sub-DAS. */
-export const nilaiBanjir = (
-  f: NonNullable<HazardDetail["flood"]>,
-  d: NonNullable<HazardDetail["flood"]>["days"][number],
-): number => (f.indicator === "discharge" ? d.discharge_m3s : d.rain_24h_mm) ?? 0;
+type Banjir = NonNullable<HazardDetail["flood"]>;
 
-export const ambangBanjir = (f: NonNullable<HazardDetail["flood"]>) =>
-  f.thresholds.find((t) => t.window_hours === (f.indicator === "discharge" ? null : 24)) ??
-  f.thresholds[0];
+/**
+ * Lama hujan yang menentukan tingkat sub-DAS: hujan 6 jam bisa melewati ambangnya padahal
+ * hujan 24 jam tidak, jadi angka dan ambang yang ditampilkan harus dari jendela yang sama.
+ */
+export function jendelaHujan(f: Banjir): number {
+  const puncak = [...f.days].sort((a, b) => b.level - a.level)[0];
+  return puncak?.window_hours ?? 24;
+}
 
-export const satuanBanjir = { "m3/s": "m³/dtk", mm: "mm" } as const;
+/** Nilai penentu banjir hari itu: debit, atau hujan dalam jendela penentunya. */
+export function nilaiBanjir(f: Banjir, d: Banjir["days"][number]): number {
+  if (f.indicator === "discharge") return d.discharge_m3s ?? 0;
+  const jam = jendelaHujan(f);
+  return (jam === 3 ? d.rain_3h_mm : jam === 6 ? d.rain_6h_mm : d.rain_24h_mm) ?? 0;
+}
+
+export const ambangBanjir = (f: Banjir) =>
+  f.thresholds.find(
+    (t) => t.window_hours === (f.indicator === "discharge" ? null : jendelaHujan(f)),
+  ) ?? f.thresholds[0];
 
 export function daftarTerdampak(
   k: Kejadian,
@@ -104,51 +115,21 @@ export function daftarTerdampak(
   return hasil.sort((a, b) => a.km - b.km);
 }
 
-/** Satu langkah yang bisa dilakukan sekarang; kalimat pertama yang dibaca setelah judul. */
-export function langkah(jenis: HazardDetail["kind"], tingkat: Tingkat): string {
-  if (tingkat === 1) return "Tidak ada yang perlu kamu lakukan sekarang.";
-  switch (jenis) {
-    case "quake":
-      return tingkat >= 3
-        ? "Keluar dari bangunan yang retak dan jauhi lereng. Gempa susulan bisa terjadi."
-        : "Periksa rumahmu dari retakan. Siapkan jalur keluar.";
-    case "weather":
-      return tingkat >= 3
-        ? "Tunda perjalanan. Jauhi pohon besar, papan reklame, dan tepi sungai."
-        : "Bawa jas hujan dan hindari berteduh di bawah pohon.";
-    case "flood":
-      return tingkat >= 3
-        ? "Pindahkan barang dan kendaraan ke tempat tinggi. Siapkan tas darurat."
-        : "Pantau ketinggian air di dekat rumahmu dan amankan dokumen.";
-    case "fire":
-      return "Jangan dekati lokasi. Laporkan ke 113 bila api mendekati permukiman.";
-    case "aq":
-      return "Kurangi kegiatan berat di luar ruangan.";
-  }
+/**
+ * Sel model GloFAS berukuran ±5 km, jadi titiknya bisa jatuh jauh dari sungainya. Di peta,
+ * titik pantau ditempelkan ke alur sungai yang dipantaunya.
+ */
+export function tempelSungai<K extends Kejadian>(k: K, sungai: Sungai): K {
+  if (k.kind !== "flood" || k.contoh) return k;
+  const t = sungai.titik.find((x) => `river:${x.id}` === k.source_event_id);
+  const alur = t && sungai.alur[t.sungai];
+  if (!t || !alur) return k;
+  const [x, y] = [alur[t.i * 2], alur[t.i * 2 + 1]];
+  return x === undefined || y === undefined ? k : { ...k, x, y };
 }
 
-export const panduan: Record<HazardDetail["kind"], readonly string[]> = {
-  quake: [
-    "Di dalam ruangan: merunduk, lindungi kepala, dan bertahan di bawah meja sampai guncangan berhenti.",
-    "Setelah berhenti, keluar lewat tangga, bukan lift. Matikan kompor dan listrik bila sempat.",
-    "Di luar: jauhi bangunan, tiang listrik, dan lereng.",
-    "Di pantai: bila guncangan kuat atau lama, segera ke tempat tinggi tanpa menunggu peringatan.",
-  ],
-  weather: [
-    "Masuk ke bangunan permanen. Mobil tertutup lebih aman daripada gubuk atau pohon.",
-    "Cabut peralatan listrik dan jauhi jendela saat petir.",
-    "Jangan menerobos genangan; arus setinggi lutut bisa menjatuhkan orang dewasa.",
-  ],
-  flood: [
-    "Matikan listrik dari meteran sebelum air masuk.",
-    "Bawa dokumen, obat rutin, air minum, dan pengisi daya.",
-    "Pindah sebelum jalan terputus, terutama bila ada anak kecil, lansia, atau orang sakit.",
-  ],
-  fire: [
-    "Tutup jendela bila ada asap dan pakai masker.",
-    "Siapkan jalur keluar yang berlawanan dengan arah angin.",
-  ],
-  aq: ["Pakai masker yang rapat dan tutup jendela."],
-};
-
-export { kePeta };
+/** Nama alur di peta untuk satu titik pantau; Cileungsi digambar sebagai hulu Kali Bekasi. */
+export const alurBanjir = (k: Kejadian, sungai: Sungai | undefined): string | undefined =>
+  sungai?.titik.find((x) => `river:${x.id}` === k.source_event_id)?.sungai ??
+  k.flood?.river ??
+  undefined;

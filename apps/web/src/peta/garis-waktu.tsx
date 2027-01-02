@@ -1,38 +1,43 @@
 "use client";
 
-import { TandaTingkat, tingkat as tokenTingkat } from "@siaga/ui";
+import { TandaTingkat, tingkat as tokenTingkat, type Tingkat } from "@siaga/ui";
 import * as m from "motion/react-m";
 import { useMemo } from "react";
 
+import { useKamus } from "@/bahasa/konteks";
 import type { Skenario } from "@/contoh/skenario";
 import { akhirKejadian, type Kejadian } from "@/lib/kejadian";
-import { hari, jam } from "@/lib/waktu";
 
 const JAM = 3_600_000;
 
-/** Baris untuk tiap kejadian: batang yang tumpang tindih turun ke baris berikutnya. */
-export function susunBaris(kejadian: readonly Kejadian[]): ReadonlyMap<string, number> {
-  const akhir: number[] = [];
-  const hasil = new Map<string, number>();
+export interface Segmen {
+  readonly mulai: number;
+  readonly akhir: number;
+  readonly level: Tingkat;
+}
+
+/**
+ * Satu jalur per jenis bahaya, berisi tingkat tertinggi yang berlaku tiap saat. Sehari bisa
+ * ada puluhan titik banjir; menumpuk batangnya satu per satu tidak muat dan tidak terbaca.
+ */
+export function jalurTingkat(kejadian: readonly Kejadian[], jenis: Kejadian["kind"]): Segmen[] {
   const batang = kejadian
-    .filter((k) => k.kind === "weather" || k.kind === "flood")
-    .sort(
-      (a, b) =>
-        (a.kind === b.kind ? 0 : a.kind === "weather" ? -1 : 1) ||
-        a.occurred_at.localeCompare(b.occurred_at),
+    .filter((k) => k.kind === jenis)
+    .map((k) => ({ a: Date.parse(k.occurred_at), b: akhirKejadian(k), level: k.level }))
+    .filter((x) => x.b > x.a);
+  const batas = [...new Set(batang.flatMap((x) => [x.a, x.b]))].sort((x, y) => x - y);
+  const hasil: { mulai: number; akhir: number; level: Tingkat }[] = [];
+  batas.slice(0, -1).forEach((mulai, i) => {
+    const akhir = batas[i + 1] ?? mulai;
+    const level = batang.reduce<number>(
+      (n, x) => (x.a <= mulai && x.b >= akhir ? Math.max(n, x.level) : n),
+      0,
     );
-  let awalJenis = 0;
-  let jenis = batang[0]?.kind;
-  for (const k of batang) {
-    if (k.kind !== jenis) {
-      jenis = k.kind;
-      awalJenis = akhir.length;
-    }
-    let i = awalJenis;
-    while ((akhir[i] ?? -Infinity) > Date.parse(k.occurred_at)) i++;
-    akhir[i] = akhirKejadian(k);
-    hasil.set(k.kunci, i);
-  }
+    if (level === 0) return;
+    const lalu = hasil.at(-1);
+    if (lalu?.akhir === mulai && lalu.level === level) lalu.akhir = akhir;
+    else hasil.push({ mulai, akhir, level: level as Tingkat });
+  });
   return hasil;
 }
 
@@ -61,7 +66,13 @@ export function GarisWaktu({
   onPutar: () => void;
   onSkenario: (id: string) => void;
 }) {
-  const baris = useMemo(() => susunBaris(s.kejadian), [s]);
+  const b = useKamus();
+  const { hari, jam } = b.f;
+  const jalur = useMemo(
+    () => (["weather", "flood"] as const).map((j) => [j, jalurTingkat(kejadian, j)] as const),
+    [kejadian],
+  );
+  const dipilih = kejadian.find((k) => k.kunci === terpilih);
   const rentang = s.selesai - s.mulai;
   const letak = (w: number) => Math.min(100, Math.max(0, ((w - s.mulai) / rentang) * 100));
   // Batas hari pukul 00.00 WIB.
@@ -70,12 +81,12 @@ export function GarisWaktu({
     .map((i) => hariPertama + i * 24 * JAM)
     .filter((w) => w < s.selesai);
   return (
-    <section className="waktu" aria-label="Garis waktu 72 jam">
+    <section className="waktu" aria-label={b.waktu.label}>
       <div className="waktu-kepala">
         <button
           type="button"
           className="putar"
-          aria-label={putar ? "Jeda" : "Putar ulang 72 jam"}
+          aria-label={putar ? b.waktu.jeda : b.waktu.putar}
           onClick={onPutar}
         >
           <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
@@ -93,10 +104,22 @@ export function GarisWaktu({
         </button>
         <p className="waktu-kini">
           <strong>{jam(waktu)}</strong>
-          <span>{hari(waktu)}</span>
+          {s.id === "live" && waktu < s.selesai - 60_000 ? (
+            <button
+              type="button"
+              onClick={() => {
+                onWaktu(s.selesai);
+              }}
+            >
+              {hari(waktu)}
+              <span>{b.waktu.keSekarang}</span>
+            </button>
+          ) : (
+            <span>{hari(waktu)}</span>
+          )}
         </p>
         <label className="waktu-skenario">
-          <span className="sr">Rentang data</span>
+          <span className="sr">{b.waktu.rentang}</span>
           <select
             value={s.id}
             onChange={(e) => {
@@ -105,12 +128,17 @@ export function GarisWaktu({
           >
             {pilihan.map((x) => (
               <option key={x.id} value={x.id}>
-                {x.nama}
+                {b.skenario[x.id]}
               </option>
             ))}
           </select>
         </label>
       </div>
+      <ul className="waktu-nama" aria-hidden="true">
+        <li>{b.waktu.hujan}</li>
+        <li>{b.waktu.sungai}</li>
+        <li>{b.waktu.titik}</li>
+      </ul>
       <div className="waktu-jalur">
         {batasHari.map((w) => (
           <span key={w} className="waktu-hari" style={{ left: `${letak(w)}%` }}>
@@ -118,36 +146,48 @@ export function GarisWaktu({
           </span>
         ))}
         <div className="waktu-lalu" style={{ width: `${letak(waktu)}%` }} />
-        {kejadian.map((k) => {
-          const a = letak(Date.parse(k.occurred_at));
-          const b = letak(akhirKejadian(k));
-          const batang = k.kind === "weather" || k.kind === "flood";
-          const nanti = Date.parse(k.occurred_at) > waktu;
-          return (
+        {jalur.map(([jenis, segmen]) =>
+          segmen.map((g) => (
+            <span
+              key={`${jenis}${g.mulai}`}
+              className="waktu-batang"
+              data-jalur={jenis}
+              style={{
+                left: `${letak(g.mulai)}%`,
+                width: `max(6px, ${letak(g.akhir) - letak(g.mulai)}%)`,
+                background: tokenTingkat[g.level].warna,
+              }}
+            />
+          )),
+        )}
+        {dipilih && (dipilih.kind === "weather" || dipilih.kind === "flood") && (
+          <span
+            className="waktu-pilih"
+            data-jalur={dipilih.kind}
+            style={{
+              left: `${letak(Date.parse(dipilih.occurred_at))}%`,
+              width: `max(6px, ${letak(akhirKejadian(dipilih)) - letak(Date.parse(dipilih.occurred_at))}%)`,
+            }}
+          />
+        )}
+        {kejadian
+          .filter((k) => k.kind === "quake" || k.kind === "fire")
+          .map((k) => (
             <span
               key={k.kunci}
-              className={batang ? "waktu-batang" : "waktu-tanda"}
-              data-nanti={nanti}
+              className="waktu-tanda"
+              data-nanti={Date.parse(k.occurred_at) > waktu}
               data-terpilih={terpilih === k.kunci}
-              style={{
-                left: `${a}%`,
-                ...(batang
-                  ? {
-                      top: `calc(24px + ${baris.get(k.kunci) ?? 0} * var(--baris))`,
-                      width: `max(10px, ${b - a}%)`,
-                      background: tokenTingkat[k.level].warna,
-                    }
-                  : {}),
-              }}
+              style={{ left: `${letak(Date.parse(k.occurred_at))}%`, zIndex: k.level }}
             >
-              {!batang && <TandaTingkat tingkat={k.level} ukuran={16} />}
+              <TandaTingkat tingkat={k.level} ukuran={16} />
             </span>
-          );
-        })}
+          ))}
+        <div className="waktu-nanti" style={{ left: `${letak(waktu)}%` }} />
         <div className="waktu-jarum" style={{ left: `${letak(waktu)}%` }} data-putar={putar} />
         <input
           type="range"
-          aria-label="Waktu yang ditampilkan"
+          aria-label={b.waktu.tampil}
           aria-valuetext={`${hari(waktu)}, ${jam(waktu)}`}
           min={s.mulai}
           max={s.selesai}

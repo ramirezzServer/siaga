@@ -147,8 +147,19 @@
   background: #2053b4;
 }
 
-.debit-batang[data-prakiraan="true"] {
+.debit-batang:not([data-puncak="true"]) {
   background: #76a5ec;
+}
+
+.debit-bidang li {
+  position: relative;
+}
+
+.debit-atas {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  border-bottom: 2px dotted var(--tinta);
 }
 
 .debit-batang span {
@@ -160,7 +171,7 @@
   font-weight: 650;
 }
 
-.debit-batang[data-prakiraan="true"] span {
+.debit-batang:not([data-puncak="true"]) span {
   color: #0b1a3a;
 }
 
@@ -309,4 +320,44 @@
   body:has(.detail) .atribusi-lebar {
     max-width: calc(48vw - 32px);
   }
+}
+
+.detail-atas {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.bagikan {
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--aksi);
+  font-weight: 600;
+}
+
+.dirasakan {
+  display: grid;
+  margin: 0;
+}
+
+.dirasakan div {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--garis);
+}
+
+.dirasakan dt {
+  font-weight: 700;
+}
+
+.dirasakan dd {
+  margin: 0;
+}
+
+/* Batang pendek tidak cukup tinggi untuk memuat angkanya. */
+.debit-batang[data-pendek] span {
+  inset: auto 0 calc(100% + 2px);
+  color: var(--tinta) !important;
 }

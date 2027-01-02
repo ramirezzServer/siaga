@@ -1061,8 +1061,11 @@ export class Adegan {
 
   private tempatkanJangkar(): void {
     const label: { j: Jangkar; sx: number; sy: number }[] = [];
-    const penanda: [number, number][] = [];
+    const penanda: [number, number, number][] = [];
+    const bertumpuk: { el: HTMLElement; x: number; y: number; r: number; utama: number }[] = [];
     const kota = this.kotaKuat > 0 ? this.kota : undefined;
+    const batasBawah =
+      this.geserTarget.y < 0 ? this.tinggi + this.geserTarget.y * 2 + 24 : this.tinggi + 40;
     for (const j of this.jangkar) {
       this.bantu.set(
         j.x - LEBAR / 2,
@@ -1081,8 +1084,24 @@ export class Adegan {
       }
       j.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)`;
       if (j.urutan === undefined) {
-        j.el.style.visibility = depan ? "visible" : "hidden";
-        if (depan) penanda.push([sx, sy]);
+        // Yang jatuh di balik panel bawah disembunyikan, tidak mengintip di sela-selanya.
+        const terlihat = depan && sy < batasBawah;
+        j.el.style.visibility = terlihat ? "visible" : "hidden";
+        if (terlihat) {
+          const pin = j.el.firstElementChild?.classList.contains("pin");
+          const r = pin ? 44 : j.el.querySelector("[data-kecil]") ? 13 : 20;
+          if (pin) penanda.push([sx, sy - 24, r]);
+          else {
+            const lapis = j.el.dataset["lapis"];
+            bertumpuk.push({
+              el: j.el,
+              x: sx,
+              y: sy,
+              r,
+              utama: lapis === "atas" ? 9 : Number(lapis),
+            });
+          }
+        }
       } else {
         label.push({ j, sx: depan ? sx : -1e4, sy });
       }
@@ -1090,12 +1109,28 @@ export class Adegan {
     // Penataan label mahal karena mengukur semua pasangan; cukup beberapa kali per detik.
     if (this.tataLabel-- > 0) return;
     this.tataLabel = 7;
+    // Penanda yang tertindih penanda lebih genting mengecil menjadi titik sampai didekati.
+    bertumpuk.sort((a, b) => b.utama - a.utama);
+    const tampak: typeof bertumpuk = [];
+    for (const p of bertumpuk) {
+      const tindih = tampak.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < (p.r + q.r) * 0.78);
+      if (!tindih) {
+        tampak.push(p);
+        penanda.push([p.x, p.y, p.r]);
+      }
+      if ((p.el.dataset["tindih"] === "ya") !== tindih) {
+        if (tindih) p.el.dataset["tindih"] = "ya";
+        else delete p.el.dataset["tindih"];
+        // Kejadiannya tetap bisa dipilih dari daftar.
+        p.el.inert = tindih;
+      }
+    }
     label.sort((a, b) => (a.j.urutan ?? 0) - (b.j.urutan ?? 0));
-    const isi: [number, number, number, number][] = penanda.map(([x, y]) => [
-      x - 20,
-      y - 22,
-      x + 20,
-      y + 20,
+    const isi: [number, number, number, number][] = penanda.map(([x, y, r]) => [
+      x - r,
+      y - r,
+      x + r,
+      y + r,
     ]);
     // Bagian yang tertutup panel tidak dipakai untuk label.
     const kiri = Math.max(0, this.geserTarget.x * 2);
@@ -1103,17 +1138,33 @@ export class Adegan {
     for (const { j, sx, sy } of label) {
       const w = j.el.offsetWidth / 2 + 5;
       const t = j.el.offsetHeight / 2 + 2;
-      const k: [number, number, number, number] = [sx - w, sy - t, sx + w, sy + t];
-      const muat =
+      const boleh =
         // Di skala kota, nama tempat berasal dari petanya sendiri.
-        this.kotaKuat < 0.4 &&
-        this.kini.jarak <= (j.sampai ?? Infinity) &&
-        k[0] > kiri &&
-        k[2] < this.lebar &&
-        k[1] > 0 &&
-        k[3] < bawah &&
-        !isi.some((o) => k[0] < o[2] && k[2] > o[0] && k[1] < o[3] && k[3] > o[1]); // prettier-ignore
-      if (muat) isi.push(k);
+        this.kotaKuat < 0.4 && this.kini.jarak <= (j.sampai ?? Infinity);
+      // Nama kota yang tertutup penanda digeser sedikit, bukan dihilangkan.
+      const geser: readonly (readonly [number, number])[] =
+        (j.urutan ?? 0) <= 30
+          ? [[0, 0], [0, t + 16], [0, -t - 20], [w + 16, 0], [-w - 16, 0], [w + 16, t + 12], [-w - 16, t + 12]] // prettier-ignore
+          : [[0, 0]];
+      const kotak = ([dx, dy]: readonly [number, number]) =>
+        [sx + dx - w, sy + dy - t, sx + dx + w, sy + dy + t] as const;
+      const pilih = !boleh
+        ? undefined
+        : geser.find((d) => {
+            const k = kotak(d);
+            return (
+              k[0] > kiri &&
+              k[2] < this.lebar &&
+              k[1] > 0 &&
+              k[3] < bawah &&
+              !isi.some((o) => k[0] < o[2] && k[2] > o[0] && k[1] < o[3] && k[3] > o[1])
+            );
+          });
+      const muat = pilih !== undefined;
+      if (muat) {
+        isi.push([...kotak(pilih)]);
+        j.el.style.margin = `${pilih[1]}px 0 0 ${pilih[0]}px`;
+      }
       if (this.labelTampil.get(j.el) !== muat) {
         this.labelTampil.set(j.el, muat);
         j.el.dataset["tampil"] = muat ? "ya" : "tidak";

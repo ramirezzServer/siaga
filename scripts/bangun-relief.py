@@ -14,6 +14,9 @@ Pakai (dari akar repo):
   pip install numpy scipy pillow shapely scikit-image
   python3 scripts/bangun-relief.py
 Butuh pnpm/npx untuk mapshaper (penyederhanaan batas yang menjaga topologi).
+
+Hanya membangun ulang indeks kelurahan (tanpa unduhan ketinggian):
+  python3 scripts/bangun-relief.py kelurahan
 """
 
 import csv
@@ -23,6 +26,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import urllib.request
 
@@ -312,6 +316,35 @@ def simpan_json(nama, isi):
         json.dump(isi, f, separators=(",", ":"), ensure_ascii=False)
 
 
+def simpan_indeks_kelurahan():
+    """Nomor kelurahan + 1 per setengah piksel (±152 m), urutannya sama dengan kelurahan.json.
+
+    Nomornya dua bita: merah bita atas, hijau bita bawah.
+    """
+    kanvas = Image.new("I", (2 * N, 2 * N))
+    gambar = ImageDraw.Draw(kanvas)
+    luas = []
+    nomor = 0
+    for berkas in sorted(glob.glob(f"{WILAYAH}/kel/32/*.sql")):
+        for *_, p in baris_sql(berkas):
+            nomor += 1
+            for g in geometri(p).geoms:
+                luas.append((g.area, nomor, g))
+    # Yang kecil digambar terakhir, jadi kelurahan di dalam kelurahan lain tidak tertutup.
+    for _, n, g in sorted(luas, key=lambda x: -x[0]):
+        gambar.polygon([tuple(2 * v for v in ke_px(*c)) for c in g.exterior.coords], fill=n)
+    ids = np.asarray(kanvas).astype("u2")
+    kab = np.asarray(Image.open(f"{TUJUAN}/wilayah.png"))
+    ids = ids[2 * ATAS : 2 * BAWAH]
+    # Celah antarpoligon dan pesisir ikut kelurahan terdekat, selama masih di dalam provinsi.
+    _, (iy, ix) = nd.distance_transform_edt(ids == 0, return_indices=True)
+    ids = np.where(kab > 0, ids[iy, ix], 0)
+    gambar = np.zeros((*ids.shape, 3), "u1")
+    gambar[..., 0], gambar[..., 1] = ids >> 8, ids & 255
+    Image.fromarray(gambar).save(f"{TUJUAN}/kelurahan.webp", lossless=True, quality=100, method=6)
+    return ids, nomor
+
+
 def main():
     os.makedirs(TUJUAN, exist_ok=True)
     h = muat_ketinggian()
@@ -423,4 +456,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["kelurahan"]:
+        simpan_indeks_kelurahan()
+    else:
+        main()
+        simpan_indeks_kelurahan()

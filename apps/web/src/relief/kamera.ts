@@ -13,7 +13,7 @@ export interface Pose {
 export const JARAK_MIN = 70;
 /** Batas terdekat bila peta kota tersedia: kira-kira satu blok rumah. */
 export const JARAK_MIN_KOTA = 2.6;
-export const JARAK_MAKS = 2400;
+export const JARAK_MAKS = 3600;
 const MIRING_MAKS = 1.15;
 
 export const poseAwal: Pose = { x: 540, y: 425, jarak: 1180, azimut: 0, miring: 0.62 };

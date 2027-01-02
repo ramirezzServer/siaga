@@ -59,37 +59,34 @@ export function gabung(lama: readonly Kejadian[], baru: readonly HazardSummary[]
   });
 }
 
-/** Lembar peta beserta laut di sekelilingnya; gempa jauh di luar ini tidak relevan bagi Jawa Barat. */
+/** Di lembar peta atau laut di sekelilingnya, jadi penandanya bisa digambar. */
 export const diLembar = (k: { x: number; y: number }): boolean =>
   k.x > -360 && k.x < 1384 && k.y > -300 && k.y < 1360;
 
+/**
+ * Kejadian yang berarti bagi Jawa Barat: terjadi di sini, atau terjadi jauh tetapi terasa
+ * sampai ke sini (M6,8 di selatan Jawa Timur terasa di seluruh provinsi).
+ */
+export const relevan = (k: { x: number; y: number; impacted_region_count: number }): boolean =>
+  diLembar(k) || k.impacted_region_count > 0;
+
+type Penyedia = Exclude<SourceStatus["provider"], "drill">;
+
 export interface Sumber {
+  readonly id: Penyedia;
   readonly nama: string;
-  readonly isi: string;
   readonly tautan: string;
   /** Umur pengambilan berhasil terakhir; undefined bila belum pernah berhasil. */
   readonly menit: number | undefined;
   readonly keadaan: "tepat" | "terlambat";
 }
 
-const penyedia: Record<SourceStatus["provider"], { nama: string; isi: string; tautan: string }> = {
-  bmkg: {
-    nama: "BMKG",
-    isi: "Gempa, peringatan dini dan prakiraan cuaca",
-    tautan: "https://www.bmkg.go.id",
-  },
-  usgs: { nama: "USGS", isi: "Gempa pembanding", tautan: "https://earthquake.usgs.gov" },
-  openmeteo: {
-    nama: "Open-Meteo",
-    isi: "Debit sungai GloFAS, hujan sub-DAS, kualitas udara",
-    tautan: "https://open-meteo.com",
-  },
-  firms: {
-    nama: "NASA FIRMS",
-    isi: "Titik panas satelit",
-    tautan: "https://firms.modaps.eosdis.nasa.gov",
-  },
-  openaq: { nama: "OpenAQ", isi: "Sensor kualitas udara", tautan: "https://openaq.org" },
+const penyedia: Record<Penyedia, { nama: string; tautan: string }> = {
+  bmkg: { nama: "BMKG", tautan: "https://www.bmkg.go.id" },
+  usgs: { nama: "USGS", tautan: "https://earthquake.usgs.gov" },
+  openmeteo: { nama: "Open-Meteo", tautan: "https://open-meteo.com" },
+  firms: { nama: "NASA FIRMS", tautan: "https://firms.modaps.eosdis.nasa.gov" },
+  openaq: { nama: "OpenAQ", tautan: "https://openaq.org" },
 };
 
 /**
@@ -97,7 +94,7 @@ const penyedia: Record<SourceStatus["provider"], { nama: string; isi: string; ta
  * yang ditulis adalah milik konektor itu: lebih baik terlalu hati-hati daripada menutupi.
  */
 export function ringkasSumber(daftar: readonly SourceStatus[], kini: number): Sumber[] {
-  return (Object.keys(penyedia) as SourceStatus["provider"][]).flatMap((p) => {
+  return (Object.keys(penyedia) as Penyedia[]).flatMap((p) => {
     const milik = daftar.filter((s) => s.provider === p);
     if (milik.length === 0) return [];
     const telat = milik.filter((s) => s.state === "late");
@@ -107,6 +104,7 @@ export function ringkasSumber(daftar: readonly SourceStatus[], kini: number): Su
     const menit = telat.length > 0 ? Math.max(...umur) : Math.min(...umur);
     return [
       {
+        id: p,
         ...penyedia[p],
         menit: Number.isFinite(menit) ? menit : undefined,
         keadaan: telat.length > 0 ? ("terlambat" as const) : ("tepat" as const),

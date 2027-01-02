@@ -2,6 +2,7 @@
 
 import { memo } from "react";
 
+import { useKamus } from "@/bahasa/konteks";
 import { kePeta } from "@/relief/geo";
 
 import { useJangkar, usePanggung } from "./panggung";
@@ -34,9 +35,9 @@ const gunung: [string, number, number, number][] = [
   ["Tampomas", 1684, -6.77, 107.95],
 ];
 
-const laut: [string, number, number][] = [
-  ["Laut Jawa", -5.93, 107.95],
-  ["Samudra Hindia", -7.83, 107.2],
+const laut: [number, number][] = [
+  [-5.93, 107.95],
+  [-7.83, 107.2],
 ];
 
 const Tulisan = memo(function Tulisan({ l }: { l: Label }) {
@@ -54,13 +55,14 @@ const Tulisan = memo(function Tulisan({ l }: { l: Label }) {
 /** Nama tempat di peta. Hiasan bagi pembaca layar: isinya ada di pencarian dan daftar. */
 export const LabelPeta = memo(function LabelPeta({ ringkas = false }: { ringkas?: boolean }) {
   const { adegan, wilayah } = usePanggung();
+  const b = useKamus();
   if (!adegan || !wilayah) return null;
   const kota = new Set(wilayah.kabupaten.map((k) => k.nama).filter((n) => n.startsWith("Kota ")));
   const adaKota = (nama: string) => kota.has(nama.replace("Kabupaten", "Kota"));
   const daftar: Label[] = [
-    ...laut.map(([nama, lat, lon], i) => ({
+    ...laut.map(([lat, lon], i) => ({
       jenis: "laut" as const,
-      nama,
+      nama: b.panggung.laut[i] ?? "",
       ...kePeta(lat, lon),
       urutan: 10 + i * 40,
     })),
@@ -83,7 +85,7 @@ export const LabelPeta = memo(function LabelPeta({ ringkas = false }: { ringkas?
       : gunung.map(([nama, t, lat, lon], i) => ({
           jenis: "gunung" as const,
           nama,
-          ket: `${t.toLocaleString("id-ID")} m`,
+          ket: `${b.f.angka(t)} m`,
           ...kePeta(lat, lon),
           urutan: 20 + i * 4,
           sampai: i < 3 ? 1400 : 820,

@@ -1,15 +1,18 @@
+import { useKamus } from "@/bahasa/konteks";
+
 function Rinci({ satelit }: { satelit: boolean }) {
+  const { panggung: t } = useKamus();
   return (
     <>
       {satelit && (
         <>
           <a href="https://s2maps.eu" target="_blank" rel="noreferrer">
             Sentinel-2 cloudless
-          </a>{" "}
-          oleh EOX, berisi data Copernicus Sentinel 2023 (CC BY-NC-SA 4.0).{" "}
+          </a>
+          {t.sentinel}
         </>
       )}
-      Medan:{" "}
+      {t.medan}
       <a
         href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md"
         target="_blank"
@@ -20,8 +23,8 @@ function Rinci({ satelit }: { satelit: boolean }) {
       .{" "}
       <a href="https://openfreemap.org" target="_blank" rel="noreferrer">
         OpenFreeMap
-      </a>{" "}
-      © OpenMapTiles, data{" "}
+      </a>
+      {t.data}
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
         OpenStreetMap
       </a>
@@ -37,7 +40,7 @@ export function Atribusi({ satelit }: { satelit: boolean }) {
         <Rinci satelit={satelit} />
       </p>
       <details className="atribusi atribusi-sempit">
-        <summary>{satelit ? "© EOX Sentinel-2, OpenStreetMap" : "© OpenStreetMap"}</summary>
+        <summary>{satelit ? "© EOX, OSM" : "© OSM"}</summary>
         <Rinci satelit={satelit} />
       </details>
     </>

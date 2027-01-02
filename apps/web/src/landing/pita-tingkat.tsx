@@ -4,26 +4,16 @@ import { TandaTingkat, tingkat as tokenTingkat, type Tingkat } from "@siaga/ui";
 import * as m from "motion/react-m";
 import { useState } from "react";
 
-const contoh: Record<Tingkat, readonly string[]> = {
-  1: ["Gempa M3 atau lebih yang tidak terasa di tempatmu", "Satu titik api terdeteksi satelit"],
-  2: [
-    "Kamu berada di dalam radius dirasakan gempa di bawah M5",
-    "Debit sungai melewati persentil 90",
-  ],
-  3: ["Gempa M5,0 sampai 5,9 terasa di tempatmu", "Peringatan cuaca BMKG berkategori parah"],
-  4: [
-    "Gempa M6 atau lebih dalam jarak 100 km",
-    "Debit sungai setinggi yang terjadi sekali dalam 200 hari",
-  ],
-};
+import { useKamus } from "@/bahasa/konteks";
 
 const urutan: Tingkat[] = [1, 2, 3, 4];
 
 /** Empat bidang warna; yang ditunjuk melebar dan menunjukkan contohnya. */
 export function PitaTingkat() {
+  const b = useKamus();
   const [pilih, setPilih] = useState<Tingkat>(3);
   return (
-    <div className="pita" role="group" aria-label="Tingkat bahaya">
+    <div className="pita" role="group" aria-label={b.landing.tingkatLabel}>
       {urutan.map((n) => {
         const t = tokenTingkat[n];
         const buka = n === pilih;
@@ -47,8 +37,8 @@ export function PitaTingkat() {
               <TandaTingkat tingkat={n} ukuran={64} />
             </m.span>
             <m.span layout="position" className="pita-teks">
-              <strong>{t.nama}</strong>
-              <span>{t.arti}</span>
+              <strong>{b.tingkat[n]}</strong>
+              <span>{b.arti[n]}</span>
               {buka && (
                 <m.span
                   className="pita-contoh"
@@ -56,7 +46,7 @@ export function PitaTingkat() {
                   animate={{ opacity: 1 }}
                   transition={{ delay: 0.12, duration: 0.25 }}
                 >
-                  {contoh[n].map((c) => (
+                  {b.contohTingkat[n].map((c) => (
                     <span key={c}>{c}</span>
                   ))}
                 </m.span>

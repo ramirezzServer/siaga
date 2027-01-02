@@ -2,11 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { useKamus } from "@/bahasa/konteks";
 import { daftarTerdampak, type Kejadian } from "@/lib/kejadian";
-import { angka, desimal } from "@/lib/waktu";
 import { usePanggung } from "@/panggung/panggung";
-
-import { klien } from "./klien";
 
 export interface TempatTerdampak {
   readonly kunci: string;
@@ -26,7 +24,6 @@ interface Hasil {
 }
 
 const HALAMAN = 500;
-const km = (n: number) => `${n < 10 ? desimal(n) : angka(Math.round(n))} km`;
 
 /**
  * Kelurahan terdampak. Kejadian live memakai hitungan core-api; contoh, banjir, dan titik api
@@ -34,6 +31,7 @@ const km = (n: number) => `${n < 10 ? desimal(n) : angka(Math.round(n))} km`;
  */
 export function useTerdampak(k: Kejadian, batas?: number): Hasil {
   const { wilayah } = usePanggung();
+  const b = useKamus();
   const [unduh, setUnduh] = useState<{ id: string; hasil: Hasil }>();
   // Kunci kejadian live adalah id core-api; kejadian dari berkas punya kunci sendiri.
   const dariServer = k.kunci === k.id && (k.kind === "quake" || k.kind === "weather");
@@ -45,6 +43,7 @@ export function useTerdampak(k: Kejadian, batas?: number): Hasil {
       const daftar: TempatTerdampak[] = [];
       let cursor: string | undefined;
       let jumlah: number;
+      const { klien } = await import("./klien");
       do {
         const { data } = await klien().GET("/v1/hazards/{id}/regions", {
           params: {
@@ -63,8 +62,8 @@ export function useTerdampak(k: Kejadian, batas?: number): Hasil {
             kabupaten: r.city.name,
             ukuran:
               r.coverage === null
-                ? km(r.distance_km)
-                : `${Math.max(1, Math.round(r.coverage * 100))}% wilayah`,
+                ? b.f.km(r.distance_km)
+                : b.detail.bagian(Math.max(1, Math.round(r.coverage * 100))),
           });
         cursor = batas === undefined ? (data.next_cursor ?? undefined) : undefined;
       } while (cursor);
@@ -80,7 +79,7 @@ export function useTerdampak(k: Kejadian, batas?: number): Hasil {
     return () => {
       henti.abort();
     };
-  }, [dariServer, k.id, k.revision, batas]);
+  }, [dariServer, k.id, k.revision, batas, b]);
 
   const lokal = useMemo<Hasil>(() => {
     if (dariServer || !wilayah)
@@ -92,13 +91,13 @@ export function useTerdampak(k: Kejadian, batas?: number): Hasil {
         nama: x.nama,
         kecamatan: x.kecamatan,
         kabupaten: x.kabupaten,
-        ukuran: km(jarak),
+        ukuran: b.f.km(jarak),
       })),
       jumlah: semua.length,
       resmi: false,
       gagal: false,
     };
-  }, [dariServer, k, wilayah]);
+  }, [dariServer, k, wilayah, b]);
 
   return dariServer && unduh?.id === k.id ? unduh.hasil : lokal;
 }

@@ -1,18 +1,22 @@
 "use client";
 
+import { useKamus } from "@/bahasa/konteks";
 import { Kepala } from "@/lib/kepala";
 import { Tautan } from "@/lib/tautan";
 
 /** core-api tidak terjangkau: kejadiannya mungkin ada, jadi bukan halaman 404. */
 export function KejadianGagal() {
+  const b = useKamus();
   return (
     <div className="detail">
       <main className="detail-lembar">
         <Kepala nada="kertas" />
-        <h1>Rinciannya belum bisa dimuat</h1>
+        <h1>{b.gagal.judul}</h1>
         <p>
-          Server SIAGA sedang tidak terjangkau. Untuk informasi resmi, buka{" "}
-          <a href="https://www.bmkg.go.id">BMKG</a>. Darurat: <a href="tel:112">112</a>.
+          {b.gagal.isi[0]}
+          <a href="https://www.bmkg.go.id">BMKG</a>
+          {b.gagal.isi[1]}
+          <a href="tel:112">112</a>.
         </p>
         <p className="ringkas-tombol">
           <button
@@ -22,10 +26,10 @@ export function KejadianGagal() {
               window.location.reload();
             }}
           >
-            Coba lagi
+            {b.gagal.ulang}
           </button>
           <Tautan href="/peta" className="tombol tombol-garis">
-            Buka peta
+            {b.gagal.buka}
           </Tautan>
         </p>
       </main>

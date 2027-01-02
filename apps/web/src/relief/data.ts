@@ -127,3 +127,35 @@ export async function muatRelief(): Promise<Relief> {
   for (let i = 0; i < kab.length; i++) kab[i] = b[i * 4]!;
   return { tinggi, pantai, kab };
 }
+
+let indeks: Promise<Uint16Array> | undefined;
+
+/**
+ * Nomor kelurahan + 1 per setengah piksel, dari batas wilayah aslinya. Titik tengah terdekat
+ * menyebut kelurahan yang salah di 29% luas provinsi, jadi tidak cukup untuk menjawab
+ * "saya di kelurahan mana".
+ */
+export function muatIndeksKelurahan(): Promise<Uint16Array> {
+  indeks ??= (async () => {
+    const d = await piksel("kelurahan.webp", LEBAR * 2, TINGGI * 2);
+    const hasil = new Uint16Array(d.length / 4);
+    for (let i = 0; i < hasil.length; i++) hasil[i] = (d[i * 4]! << 8) | d[i * 4 + 1]!;
+    return hasil;
+  })();
+  indeks.catch(() => {
+    indeks = undefined;
+  });
+  return indeks;
+}
+
+/** Kelurahan di titik peta; undefined di laut dan di luar Jawa Barat. */
+export function kelurahanDi(
+  indeks: Uint16Array,
+  semua: readonly Kelurahan[],
+  t: { readonly x: number; readonly y: number },
+): Kelurahan | undefined {
+  const [x, y] = [Math.floor(t.x * 2), Math.floor(t.y * 2)];
+  if (x < 0 || y < 0 || x >= LEBAR * 2 || y >= TINGGI * 2) return undefined;
+  const n = indeks[y * LEBAR * 2 + x] ?? 0;
+  return n === 0 ? undefined : semua[n - 1];
+}

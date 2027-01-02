@@ -107,6 +107,13 @@
   margin: 0 0 6px;
 }
 
+.peringatan-resmi summary {
+  min-height: 32px;
+  margin-bottom: 6px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
 .peringatan-resmi footer {
   font-size: var(--teks-kecil);
   color: var(--tinta2);

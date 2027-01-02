@@ -12,17 +12,19 @@ import {
 } from "react";
 
 import { cianjur, sumber as sumberContoh, terkini, type Skenario } from "@/contoh/skenario";
-import type { Kejadian } from "@/lib/kejadian";
+import { tempelSungai, type Kejadian } from "@/lib/kejadian";
+import { usePanggung } from "@/panggung/panggung";
 
-import { ambilFeed, ambilRincian, ambilSumber } from "./klien";
-import { Siaran, type KeadaanSiaran } from "./siaran";
-import { dariRincian, diLembar, gabung, ringkasSumber, type Sumber } from "./ubah";
+import type { KeadaanSiaran, Siaran } from "./siaran";
+import { dariRincian, gabung, relevan, ringkasSumber, type Sumber } from "./ubah";
 
 const JAM = 3_600_000;
 const RENTANG = 72 * JAM;
 /** Siaran membawa perubahan; pengambilan berkala hanya jaring pengaman. */
 const SEGARKAN = { tersambung: 5 * 60_000, lain: 60_000 } as const;
 const SEREMPAK = 4;
+/** Klien API dan siaran diunduh setelah halaman tampil, di luar JS awal. */
+const jaringan = () => import("./jaringan");
 const ALAMAT_SIARAN = process.env["NEXT_PUBLIC_REALTIME_URL"] ?? "http://localhost:8085";
 
 /**
@@ -62,18 +64,20 @@ export function PenyediaData({ children }: { children: ReactNode }) {
   const [baru, setBaru] = useState<Kejadian>();
   const [kini, setKini] = useState(0);
   const sedang = useRef(new Set<string>());
+  const { wilayah } = usePanggung();
 
   const pasangRincian = useCallback(async (id: string, signal?: AbortSignal) => {
     if (sedang.current.has(id)) return undefined;
     sedang.current.add(id);
     try {
+      const { ambilRincian } = await jaringan();
       const d = await ambilRincian(id, signal);
       if (!d || d.status === "merged" || d.drill) {
         setKejadian((s) => s.filter((k) => k.id !== id));
         return undefined;
       }
       const k = dariRincian(d);
-      if (!diLembar(k)) return undefined;
+      if (!relevan(k)) return undefined;
       setKejadian((s) => {
         const ada = s.find((x) => x.id === id);
         // Jawaban lama bisa tiba setelah siaran membawa revisi yang lebih baru.
@@ -99,17 +103,18 @@ export function PenyediaData({ children }: { children: ReactNode }) {
       try {
         const saat = Date.now();
         const batas = AbortSignal.any([signal, AbortSignal.timeout(8000)]);
+        const { ambilFeed, ambilSumber, Siaran: KelasSiaran } = await jaringan();
         const [feed, status] = await Promise.all([
           ambilFeed(saat - RENTANG, batas),
           // Status sumber yang gagal tidak boleh menahan kejadian.
           ambilSumber(batas).catch(() => undefined),
         ]);
-        const relevan = feed.filter((s) => s.status !== "merged");
-        setKejadian((lama) => gabung(lama, relevan).filter(diLembar));
+        const sah = feed.filter((s) => s.status !== "merged" && !s.drill);
+        setKejadian((lama) => gabung(lama, sah).filter(relevan));
         if (status) setSumber(ringkasSumber(status.items, Date.parse(status.generated_at)));
         setKini(saat);
         setKeadaan("live");
-        sambungan ??= new Siaran(ALAMAT_SIARAN, {
+        sambungan ??= new KelasSiaran(ALAMAT_SIARAN, {
           keadaan: (k) => {
             tersambung = k === "tersambung";
             setSiaran(k);
@@ -175,10 +180,9 @@ export function PenyediaData({ children }: { children: ReactNode }) {
   const isi = useMemo<IsiData>(() => {
     const live: Skenario = {
       id: "live",
-      nama: "Langsung, 72 jam",
       mulai: kini - RENTANG,
       selesai: kini,
-      kejadian,
+      kejadian: wilayah ? kejadian.map((k) => tempelSungai(k, wilayah.sungai)) : kejadian,
     };
     return {
       keadaan,
@@ -188,7 +192,7 @@ export function PenyediaData({ children }: { children: ReactNode }) {
       baru,
       lengkapi,
     };
-  }, [keadaan, siaran, kejadian, kini, sumber, baru, lengkapi]);
+  }, [keadaan, siaran, kejadian, kini, sumber, baru, lengkapi, wilayah]);
 
   return <Konteks.Provider value={isi}>{children}</Konteks.Provider>;
 }

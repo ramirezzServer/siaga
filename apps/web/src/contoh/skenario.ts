@@ -1,6 +1,7 @@
 import type { FloodDetail, HazardDetail } from "@siaga/api-client";
 import type { Tingkat } from "@siaga/ui";
 
+import type { Sumber } from "@/data/ubah";
 import { radiusDirasakanKm, type Kejadian } from "@/lib/kejadian";
 import { kePeta, KM_PER_PX } from "@/relief/geo";
 
@@ -14,7 +15,6 @@ import { kePeta, KM_PER_PX } from "@/relief/geo";
  */
 export interface Skenario {
   readonly id: "live" | "terkini" | "cianjur-2022";
-  readonly nama: string;
   readonly mulai: number;
   readonly selesai: number;
   readonly kejadian: readonly Kejadian[];
@@ -374,7 +374,6 @@ const SEKARANG = Date.parse("2026-12-29T19:00:00Z");
 
 export const terkini: Skenario = {
   id: "terkini",
-  nama: "Contoh, 72 jam",
   mulai: SEKARANG - 72 * JAM,
   selesai: SEKARANG,
   kejadian: [
@@ -466,7 +465,6 @@ const MULAI_CIANJUR = Date.parse("2022-11-20T06:00:00Z");
 
 export const cianjur: Skenario = {
   id: "cianjur-2022",
-  nama: "Gempa Cianjur 2022",
   mulai: MULAI_CIANJUR,
   selesai: MULAI_CIANJUR + 72 * JAM,
   kejadian: [
@@ -499,46 +497,22 @@ export const skenario: readonly Skenario[] = [terkini, cianjur];
 export const semuaKejadian: readonly Kejadian[] = skenario.flatMap((s) => s.kejadian);
 
 /** Keadaan sumber pada waktu contoh; dua sumber dibuat tidak normal untuk menguji tampilannya. */
-export const sumber: readonly {
-  nama: string;
-  isi: string;
-  tautan: string;
-  menit: number;
-  keadaan: "tepat" | "terlambat";
-}[] = [
+export const sumber: readonly Sumber[] = [
+  { id: "bmkg", nama: "BMKG", tautan: "https://www.bmkg.go.id", menit: 1, keadaan: "tepat" },
+  { id: "usgs", nama: "USGS", tautan: "https://earthquake.usgs.gov", menit: 2, keadaan: "tepat" },
   {
-    nama: "BMKG",
-    isi: "Gempa, peringatan dini, prakiraan",
-    tautan: "https://www.bmkg.go.id",
-    menit: 1,
-    keadaan: "tepat",
-  },
-  {
-    nama: "USGS",
-    isi: "Gempa sebagai pembanding",
-    tautan: "https://earthquake.usgs.gov",
-    menit: 2,
-    keadaan: "tepat",
-  },
-  {
+    id: "openmeteo",
     nama: "Open-Meteo",
-    isi: "Debit sungai GloFAS, hujan",
     tautan: "https://open-meteo.com",
     menit: 24,
     keadaan: "tepat",
   },
   {
+    id: "firms",
     nama: "NASA FIRMS",
-    isi: "Titik api dari satelit",
     tautan: "https://firms.modaps.eosdis.nasa.gov",
     menit: 312,
     keadaan: "terlambat",
   },
-  {
-    nama: "OpenAQ",
-    isi: "Sensor kualitas udara",
-    tautan: "https://openaq.org",
-    menit: 38,
-    keadaan: "tepat",
-  },
+  { id: "openaq", nama: "OpenAQ", tautan: "https://openaq.org", menit: 38, keadaan: "tepat" },
 ];

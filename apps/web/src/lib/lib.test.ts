@@ -4,13 +4,13 @@ import { fileURLToPath } from "node:url";
 import { buatCss } from "@siaga/ui";
 import { describe, expect, it } from "vitest";
 
+import { id } from "@/bahasa/id";
 import { cianjur, semuaKejadian, terkini } from "@/contoh/skenario";
-import { susunBaris } from "@/peta/garis-waktu";
+import { jalurTingkat } from "@/peta/garis-waktu";
 import type { Kabupaten, Kelurahan, Sungai } from "@/relief/data";
 
 import { cariKelurahan } from "./cari";
-import { aktifPada, daftarTerdampak, langkah, radiusDirasakanKm } from "./kejadian";
-import { lalu } from "./waktu";
+import { aktifPada, daftarTerdampak, radiusDirasakanKm } from "./kejadian";
 
 const baca = (nama: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../public/relief/${nama}`, import.meta.url), "utf8"));
@@ -100,29 +100,25 @@ describe("kejadian", () => {
     }
   });
 
-  it("batang garis waktu yang tumpang tindih tidak berbagi baris", () => {
-    const baris = susunBaris(terkini.kejadian);
-    const batang = terkini.kejadian.filter((k) => baris.has(k.kunci));
-    for (const a of batang)
-      for (const b of batang) {
-        if (a === b || baris.get(a.kunci) !== baris.get(b.kunci)) continue;
-        expect(
-          a.expires_at <= b.occurred_at || b.expires_at <= a.occurred_at,
-          `${a.kunci} ${b.kunci}`,
-        ).toBe(true);
-      }
-  });
-
-  it("Info tidak menyuruh apa pun dan Siaga selalu punya langkah", () => {
-    expect(langkah("fire", 1)).toMatch(/Tidak ada/);
-    for (const j of ["quake", "weather", "flood", "fire", "aq"] as const)
-      expect(langkah(j, 3)).not.toMatch(/Tidak ada/);
+  it("jalur garis waktu tidak pernah tumpang tindih dan memuat tingkat tertinggi", () => {
+    for (const jenis of ["weather", "flood"] as const) {
+      const jalur = jalurTingkat(terkini.kejadian, jenis);
+      expect(jalur.length).toBeGreaterThan(0);
+      jalur.forEach((g, i) => {
+        expect(g.akhir).toBeGreaterThan(g.mulai);
+        expect(g.mulai).toBeGreaterThanOrEqual(jalur[i - 1]?.akhir ?? 0);
+        const tengah = (g.mulai + g.akhir) / 2;
+        const aktif = terkini.kejadian.filter((k) => k.kind === jenis && aktifPada(k, tengah));
+        expect(g.level).toBe(Math.max(...aktif.map((k) => k.level)));
+      });
+    }
   });
 });
 
 describe("waktu", () => {
   it("selisih waktu relatif terhadap waktu peta", () => {
     const kini = Date.parse("2026-12-29T19:00:00Z");
+    const { lalu } = id.f;
     expect(lalu("2026-12-29T18:59:50Z", kini)).toBe("baru saja");
     expect(lalu("2026-12-29T18:20:00Z", kini)).toBe("40 menit lalu");
     expect(lalu("2026-12-29T16:36:38Z", kini)).toBe("2 jam lalu");

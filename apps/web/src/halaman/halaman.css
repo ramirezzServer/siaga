@@ -1,0 +1,104 @@
+/* Halaman teks: Tentang dan 404. */
+.halaman {
+  position: relative;
+  z-index: 3;
+  min-height: 100dvh;
+  background: var(--kertas);
+  color: var(--tinta);
+}
+
+.halaman .kepala {
+  background: var(--biron);
+  padding-inline: max(20px, calc(50vw - 560px));
+}
+
+.halaman-isi {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: clamp(32px, 7vw, 72px) 20px 96px;
+}
+
+.halaman-isi h1 {
+  margin: 0 0 20px;
+}
+
+.halaman-isi h2 {
+  margin: 56px 0 14px;
+}
+
+.halaman-isi p,
+.halaman-isi .butir {
+  max-width: 64ch;
+}
+
+.halaman-isi .butir {
+  display: grid;
+  gap: 10px;
+  padding-left: 1.2em;
+  list-style: disc;
+}
+
+.kanal {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kanal li {
+  display: grid;
+  gap: 2px;
+  padding: 14px 0;
+  border-top: 1px solid var(--garis);
+}
+
+.kanal a {
+  justify-self: start;
+  padding-block: 2px;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.kanal span {
+  color: var(--tinta2);
+}
+
+.hitungan {
+  display: grid;
+  margin: 0;
+}
+
+.hitungan div {
+  display: grid;
+  grid-template-columns: minmax(120px, 220px) 1fr;
+  gap: 4px 28px;
+  padding: 16px 0;
+  border-top: 1px solid var(--garis);
+}
+
+.hitungan dt {
+  font-weight: 700;
+}
+
+.hitungan dd {
+  max-width: 64ch;
+  margin: 0;
+}
+
+@media (max-width: 599px) {
+  .hitungan div {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tanpa-js {
+  position: relative;
+  z-index: 50;
+  margin: 0;
+  padding: 14px 20px;
+  background: var(--tingkat-2);
+  color: #0b1a3a;
+  font-weight: 600;
+}
