@@ -222,7 +222,7 @@ alert-replay: ## Putar gempa historis lewat aturan peringatan (PRD T3), tulis do
 	@pnpm exec prettier --write docs/calibration/replay-peringatan.md
 
 ruas-sungai: ## Ambil alur sungai di sekitar titik pantau dari OpenStreetMap untuk peringatan banjir (ADR 0048; butuh internet, ±5 menit)
-	@python3 -c 'import shapely' 2>/dev/null || { echo "Pasang dulu: pip install --user shapely (atau sudo apt install python3-shapely)"; exit 1; }
+	@python3 -c 'import shapely' 2>/dev/null || { echo "Pasang dulu: sudo apt install python3-shapely"; exit 1; }
 	@python3 scripts/bangun-geodata-peringatan.py sungai
 
 realtime: ## Jalankan realtime-gateway (butuh `make up` dan stream HAZARD dari `make geo`); ws://127.0.0.1:8085/v1/ws, SSE di /v1/events

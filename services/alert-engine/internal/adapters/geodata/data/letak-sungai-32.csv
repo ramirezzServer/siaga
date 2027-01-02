@@ -1,0 +1,7 @@
+# Letak sebenarnya titik pantau yang pusat sel GloFAS-nya lebih dari 5 km dari tempat yang diwakilinya (ADR 0048).
+# Debitnya tetap dibaca dari sel GloFAS; berkas ini hanya menentukan alur mana yang diperingatkan. Diedit manual.
+titik,lat,lon,catatan
+bekasi-cileungsi,-6.4000,106.9600,Cileungsi; sel GloFAS 8 km di timurnya
+bekasi-p2c,-6.3042,106.9721,pertemuan Cikeas dan Cileungsi; sel GloFAS 6 km di baratnya
+bekasi-kota,-6.2450,106.9900,pusat Kota Bekasi; sel GloFAS 13 km di utaranya
+cimanuk-muara,-6.3270,108.3200,Kota Indramayu; sel GloFAS 12 km di baratnya

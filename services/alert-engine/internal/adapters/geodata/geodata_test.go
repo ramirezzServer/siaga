@@ -13,7 +13,7 @@ func TestEmbedded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, reach := d.Coverage(); n != 38 || (reach != 0 && reach < 28) {
+	if n, reach := d.Coverage(); n != 38 || (reach != 0 && reach != n) {
 		t.Errorf("%d titik pantau, %d punya alur", n, reach)
 	}
 	// 32.18.05.2001 dan kawan-kawan: kabupaten pesisir harus ada, Kota Bandung tidak.
@@ -56,6 +56,10 @@ func TestEmbedded(t *testing.T) {
 				t.Errorf("%s: sel di luar kotak", site)
 			}
 		}
+	}
+	// Pusat sel GloFAS bekasi-kota 13 km di utara kota; yang dipakai letak aslinya.
+	if p := d.sites["river:bekasi-kota"]; geo.DistanceKm(p, geo.Point{Lat: -6.2383, Lon: 106.9756}) > 3 {
+		t.Errorf("bekasi-kota di %+v, jauh dari Kota Bekasi", p)
 	}
 	if len(d.Reaches("river:citarum-majalaya")) == 0 || d.Reaches("river:tidak-ada") != nil {
 		t.Error("alur titik pantau salah")

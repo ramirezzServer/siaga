@@ -6,16 +6,19 @@
   subdas   titik-sungai-32.csv (salinan milik ingest) dan sel-sub-das-32.csv: sel hujan 9 km dan sub-DAS yang paling banyak
            mengisinya, dari catchments_32.csv milik ingest.
   sungai   ruas-sungai-32.csv: alur sungai di sekitar setiap titik pantau, dari
-           OpenStreetMap (Overpass, ODbL). Butuh internet.
+           OpenStreetMap (Overpass, ODbL). Butuh internet; jawaban per titik
+           disimpan di .cache/ruas-sungai, jadi yang terputus bisa dilanjutkan.
 
-Butuh: pip install shapely. Hasil pesisir dan subdas sama persis bila diulang.
+Butuh: sudo apt install python3-shapely. Hasil pesisir dan subdas sama persis bila diulang.
 """
 
 import ast
 import csv
 import glob
+import http.client
 import json
 import math
+import os
 import re
 import sys
 import time
@@ -41,6 +44,9 @@ TUTUP_CELAH_KM = 0.75
 # Ruas yang diwakili satu titik pantau debit: alur sungai yang sama paling jauh
 # sekian km dari titiknya, kira-kira satu sel GloFAS (5 km) ke hulu dan ke hilir.
 JANGKAUAN_RUAS_KM = 7.5
+# Alur lebih pendek dari ini janggal: titiknya mungkin jauh dari sungainya.
+RUAS_MINIMAL_KM = 5
+SIMPANAN = ".cache/ruas-sungai"
 OVERPASS = "https://overpass-api.de/api/interpreter"
 
 
@@ -155,7 +161,13 @@ def salin_titik():
 
 def titik():
     with open(f"{SITELIST}/rivers_32.csv", encoding="utf-8") as f:
-        return list(csv.DictReader(t for t in f if not t.startswith("#")))
+        daftar = list(csv.DictReader(t for t in f if not t.startswith("#")))
+    with open(f"{TUJUAN}/letak-sungai-32.csv", encoding="utf-8") as f:
+        letak = {r["titik"]: r for r in csv.DictReader(t for t in f if not t.startswith("#"))}
+    for s in daftar:
+        if s["id"] in letak:
+            s["lat"], s["lon"] = letak[s["id"]]["lat"], letak[s["id"]]["lon"]
+    return daftar
 
 
 def baku(nama):
@@ -188,32 +200,66 @@ def ruas(situs, unsur):
     return [transform(balik, g) for g in daftar if g.geom_type == "LineString" and g.length >= 0.1]
 
 
+def unduh(s):
+    """Semua alur bernama di sekitar titik. Jawaban lengkap disimpan per letak titik."""
+    simpanan = f"{SIMPANAN}/{s['id']}_{s['lat']}_{s['lon']}.json"
+    if os.path.exists(simpanan):
+        with open(simpanan, encoding="utf-8") as f:
+            return json.load(f)
+    q = f'[out:json][timeout:60];way["waterway"~"^(river|canal|stream)$"]["name"](around:{JANGKAUAN_RUAS_KM * 1000:.0f},{s["lat"]},{s["lon"]});out tags geom;'
+    minta = urllib.request.Request(
+        OVERPASS,
+        data=urllib.parse.urlencode({"data": q}).encode(),
+        headers={"User-Agent": "SIAGA (github.com/ramirezzServer/siaga)"},
+    )
+    for coba in range(6):
+        try:
+            with urllib.request.urlopen(minta, timeout=90) as r:
+                jawab = json.load(r)
+            # Kehabisan waktu atau memori dijawab 200 dengan isi terpotong.
+            if "remark" in jawab:
+                raise ValueError(jawab["remark"])
+            unsur = jawab["elements"]
+            break
+        except (OSError, ValueError, KeyError, http.client.HTTPException) as e:
+            if coba == 5:
+                sys.exit(f"Overpass gagal untuk {s['id']}: {e}. Berkas lama tidak diubah; jalankan lagi untuk melanjutkan dari titik ini.")
+            print(f"  {s['id']}: {e}; dicoba lagi", file=sys.stderr)
+            time.sleep(10 * (coba + 1))
+    os.makedirs(SIMPANAN, exist_ok=True)
+    with open(simpanan + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(unsur, f)
+    os.replace(simpanan + ".tmp", simpanan)
+    time.sleep(2)
+    return unsur
+
+
+def sekitar(s, unsur):
+    """Nama sungai terpanjang di sekitar titik dan jarak terdekatnya, untuk memeriksa titik yang janggal."""
+    pusat = Point(km(float(s["lon"]), float(s["lat"])))
+    nama = {}
+    for e in unsur:
+        if len(e.get("geometry", [])) >= 2:
+            g = LineString([km(x["lon"], x["lat"]) for x in e["geometry"]])
+            p, j = nama.get(e["tags"]["name"], (0, math.inf))
+            nama[e["tags"]["name"]] = (p + g.length, min(j, g.distance(pusat)))
+    urut = sorted(nama.items(), key=lambda x: -x[1][0])[:8]
+    return "; ".join(f"{n} {p:.0f} km, jarak {j:.1f} km" for n, (p, j) in urut) or "tidak ada"
+
+
 def sungai():
     isi, kosong = [], []
     for s in titik():
-        q = f'[out:json][timeout:60];way["waterway"~"^(river|canal|stream)$"]["name"](around:{JANGKAUAN_RUAS_KM * 1000:.0f},{s["lat"]},{s["lon"]});out tags geom;'
-        minta = urllib.request.Request(
-            OVERPASS,
-            data=urllib.parse.urlencode({"data": q}).encode(),
-            headers={"User-Agent": "SIAGA (github.com/ramirezzServer/siaga)"},
-        )
-        for coba in range(4):
-            try:
-                with urllib.request.urlopen(minta, timeout=90) as r:
-                    unsur = json.load(r)["elements"]
-                break
-            except (OSError, ValueError) as e:
-                if coba == 3:
-                    sys.exit(f"Overpass gagal untuk {s['id']}: {e}. Berkas lama tidak diubah; coba lagi nanti.")
-                time.sleep(10 * (coba + 1))
+        unsur = unduh(s)
         daftar = ruas(s, unsur)
         panjang = sum(math.dist(km(*a), km(*b)) for g in daftar for a, b in zip(g.coords, g.coords[1:]))
         print(f"  {s['id']:<28} {len(daftar)} garis, {panjang:5.1f} km")
+        if panjang < RUAS_MINIMAL_KM:
+            print(f"    JANGGAL di {s['lat']} {s['lon']}; sungai lain di sekitarnya: {sekitar(s, unsur)}")
         if not daftar:
             kosong.append(s["id"])
         for g in daftar:
             isi.append([s["id"], ";".join(f"{lat:.4f} {lon:.4f}" for lon, lat in g.coords)])
-        time.sleep(2)
     if len(kosong) > 10:
         sys.exit(f"{len(kosong)} titik tanpa alur ({', '.join(kosong)}); hasil tidak ditulis.")
     tulis(

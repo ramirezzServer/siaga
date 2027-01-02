@@ -52,6 +52,13 @@ func Load() (*Data, error) {
 			d.sites["river:"+r[0]], err = point(r[3], r[4])
 			return err
 		}),
+		each("letak-sungai-32.csv", 4, func(r []string) (err error) {
+			if _, ok := d.sites["river:"+r[0]]; !ok {
+				return fmt.Errorf("titik tidak dikenal %s", r[0])
+			}
+			d.sites["river:"+r[0]], err = point(r[1], r[2])
+			return err
+		}),
 		each("ruas-sungai-32.csv", 2, func(r []string) error {
 			var l geo.Line
 			for pair := range strings.SplitSeq(r[1], ";") {
