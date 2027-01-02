@@ -62,6 +62,18 @@ spec:
         ensure: present
         login: true
         passwordSecret: { name: siaga-db-tiles }
+      - name: siaga_owner
+        ensure: present
+        login: true
+        passwordSecret: { name: siaga-db-owner }
+      - name: siaga_akun
+        ensure: present
+        login: true
+        passwordSecret: { name: siaga-db-akun }
+      - name: siaga_notify
+        ensure: present
+        login: true
+        passwordSecret: { name: siaga-db-notify }
   storage:
     size: 5Gi
   resources:

@@ -13,7 +13,7 @@ set -euo pipefail
 WRANGLER=${WRANGLER:-pnpm dlx wrangler@4.177.0}
 NAMA_TUNNEL=${NAMA_TUNNEL:-siaga-laptop}
 API=${CLOUDFLARE_API:-https://api.cloudflare.com/client/v4}
-LAYANAN=(migrasi geo-processor ingest core-api realtime-gateway cloudflared)
+LAYANAN=(migrasi migrasi-akun geo-processor ingest core-api realtime-gateway cloudflared)
 compose() { docker compose -f deploy/compose/compose.lite.yaml --env-file .env --profile publik "$@"; }
 
 [[ -f .env ]] || {
@@ -151,6 +151,7 @@ up() {
   fi
   compose pull "${LAYANAN[@]}"
   compose up -d --build --wait postgres nats garage cadangan
+  scripts/db-peran.sh
   # Tanpa --wait: migrasi selesai lalu berhenti, yang dianggap gagal oleh --wait.
   compose up -d "${LAYANAN[@]}"
   echo "Menyala. Tunggu ±30 detik, lalu: make publik-check"

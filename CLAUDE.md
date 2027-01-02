@@ -9,7 +9,7 @@ Baca `docs/HANDOFF.md` dulu: di sana status terakhir dan langkah berikutnya.
 - Arsitektur hexagonal per layanan: `internal/domain` (fungsi murni, tanpa I/O), `internal/app` (use case), `internal/ports` (interface), `internal/adapters` (implementasi), `cmd` (merakit dependensi saja).
 - Invarian dijaga dua kali: di kode domain dan di constraint PostgreSQL.
 - Waktu disimpan UTC (`timestamptz`), ditampilkan WIB.
-- Satu schema database per layanan, satu role pemilik per schema. Tidak ada layanan yang menulis ke schema milik layanan lain.
+- Satu schema database per layanan, satu role pemilik per schema. Skema data pengguna (`core`, `alert`, `notify`, `audit`) dimiliki `siaga_owner`, yang hanya dipakai migrasi; layanan mendapat hak per tabel (ADR 0047). Tidak ada layanan yang menulis ke schema milik layanan lain.
 - Kode hasil generate (`**/gen/**`) tidak diedit manual; ubah kontrak lalu `make gen`.
 - Secret tidak pernah di-commit. Lokal: `.env` (dibuat `make env`) dan secret acak di cluster. Produksi: SOPS + age.
 - Conventional Commits dengan scope dari `commitlint.config.mjs`.

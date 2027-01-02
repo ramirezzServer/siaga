@@ -9,6 +9,9 @@ declare -A roles=(
   [siaga_alert]="${SIAGA_ALERT_PASSWORD:-}"
   [siaga_ai]="${SIAGA_AI_PASSWORD:-}"
   [siaga_tiles]="${SIAGA_TILES_PASSWORD:-}"
+  [siaga_owner]="${SIAGA_OWNER_PASSWORD:-}"
+  [siaga_akun]="${SIAGA_AKUN_PASSWORD:-}"
+  [siaga_notify]="${SIAGA_NOTIFY_PASSWORD:-}"
 )
 
 for role in "${!roles[@]}"; do

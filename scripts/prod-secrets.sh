@@ -148,7 +148,7 @@ def hex_(n):
 templates = []
 
 # Role database CloudNativePG (managed roles di postgres-cluster.yaml).
-for svc in ["geo", "core", "alert", "ai", "tiles"]:
+for svc in ["geo", "core", "alert", "ai", "tiles", "owner", "akun", "notify"]:
     name = f"siaga-db-{svc}"
     templates.append(
         {

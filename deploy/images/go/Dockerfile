@@ -72,6 +72,8 @@ ENTRYPOINT ["/usr/local/bin/ingest"]
 FROM runtime AS geo-processor
 LABEL org.opencontainers.image.title="siaga-geo-processor" \
       org.opencontainers.image.description="SIAGA geo-processor: kejadian bahaya, deret waktu, migrasi (goose), dan import wilayah"
+# Migrasi skema data pengguna (ADR 0047) ikut di image yang sudah membawa goose.
+COPY infra/db/migrations/ /migrations-akun/
 ENTRYPOINT ["/usr/local/bin/geo-processor"]
 
 FROM runtime AS realtime-gateway

@@ -231,6 +231,15 @@ jobs:
           DB: postgres://siaga_geo:ci-password@localhost:5432/siaga?sslmode=disable
         run: |
           for step in up down up; do GOWORK=off go tool goose -dir migrations -table ref.goose_db_version postgres "$DB" $step; done
+          DB_AKUN=postgres://siaga_owner:ci-password@localhost:5432/siaga?sslmode=disable
+          for step in up down up; do
+            GOWORK=off go tool goose -dir ../../infra/db/migrations -table core.goose_db_version postgres "$DB_AKUN" $step
+          done
+      - name: Hak akses data pengguna (Row Level Security)
+        run: |
+          docker exec -i siaga-postgres-1 psql -Xq -v ON_ERROR_STOP=1 -U postgres -d siaga < infra/db/tests/akun.sql
+          # Database dari sebelum ADR 0047: role dan pemilik skema disamakan tanpa menyentuh isi.
+          scripts/db-peran.sh && scripts/db-peran.sh
       - name: Test integrasi
         working-directory: services/geo-processor
         env:

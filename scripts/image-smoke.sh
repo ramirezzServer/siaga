@@ -106,12 +106,19 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cid=$(docker create "$geo")
 docker cp -q "$cid:/migrations" "$tmp/migrations"
+docker cp -q "$cid:/migrations-akun" "$tmp/migrations-akun"
 docker rm -f "$cid" >/dev/null
 root=$(git rev-parse --show-toplevel)
 if diff -r "$root/services/geo-processor/migrations" "$tmp/migrations" >/dev/null; then
   echo "ok    /migrations ($(find "$tmp/migrations" -name '*.sql' | wc -l) file)"
 else
   echo "GAGAL /migrations di image berbeda dengan services/geo-processor/migrations" >&2
+  fail=1
+fi
+if diff -r "$root/infra/db/migrations" "$tmp/migrations-akun" >/dev/null; then
+  echo "ok    /migrations-akun"
+else
+  echo "GAGAL /migrations-akun di image berbeda dengan infra/db/migrations" >&2
   fail=1
 fi
 exit "$fail"

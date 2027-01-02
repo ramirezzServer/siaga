@@ -57,6 +57,9 @@ services:
       SIAGA_ALERT_PASSWORD:
       SIAGA_AI_PASSWORD:
       SIAGA_TILES_PASSWORD:
+      SIAGA_OWNER_PASSWORD:
+      SIAGA_AKUN_PASSWORD:
+      SIAGA_NOTIFY_PASSWORD:
       ARCHIVE_BACKUP_URL:
       ARCHIVE_BACKUP_S3_ACCESS_KEY_ID:
       ARCHIVE_BACKUP_S3_SECRET_ACCESS_KEY:
@@ -213,6 +216,19 @@ services:
     environment:
       GOOSE_DRIVER: postgres
       GOOSE_DBSTRING: postgres://siaga_geo:${SIAGA_GEO_PASSWORD:?jalankan make env}@postgres:5432/${POSTGRES_DB:-siaga}?sslmode=disable
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  # Skema data pengguna (ADR 0047), dengan role yang tidak dipegang layanan mana pun.
+  migrasi-akun:
+    <<: *layanan
+    image: ${SIAGA_REGISTRY:-ghcr.io/ramirezzserver}/siaga-geo-processor:${SIAGA_TAG:-main}
+    restart: "no"
+    entrypoint: ["/usr/local/bin/goose"]
+    command: ["-dir=/migrations-akun", "-table=core.goose_db_version", "up"]
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: postgres://siaga_owner:${SIAGA_OWNER_PASSWORD:?jalankan make env}@postgres:5432/${POSTGRES_DB:-siaga}?sslmode=disable
     depends_on:
       postgres: { condition: service_healthy }
 

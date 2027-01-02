@@ -1,5 +1,6 @@
 **
 !infra/db/bootstrap/*.sql
+!infra/db/migrations/*.sql
 !deploy/images/postgres/initdb/*.sh
 !deploy/images/postgres/siaga-pgbackrest
 !services/**

@@ -25,6 +25,9 @@ endif
 GEO_DATABASE_URL ?= postgres://siaga_geo:$(SIAGA_GEO_PASSWORD)@localhost:$(POSTGRES_PORT)/$(POSTGRES_DB)?sslmode=disable
 # Resep yang memakai URL berisi password diawali @ supaya make tidak mencetaknya;
 # gantinya dicetak versi tersamar ini.
+# siaga_owner memiliki skema data pengguna dan hanya dipakai migrasi (ADR 0047).
+OWNER_DATABASE_URL ?= postgres://siaga_owner:$(SIAGA_OWNER_PASSWORD)@localhost:$(POSTGRES_PORT)/$(POSTGRES_DB)?sslmode=disable
+GOOSE_AKUN := go tool goose -dir ../../infra/db/migrations -table core.goose_db_version postgres
 GEO_DATABASE_URL_SAFE = postgres://siaga_geo:***@localhost:$(POSTGRES_PORT)/$(POSTGRES_DB)
 # core-api memakai role siaga_core: hanya SELECT di skema hazard, ref, ts (ADR 0029).
 CORE_DATABASE_URL ?= postgres://siaga_core:$(SIAGA_CORE_PASSWORD)@localhost:$(POSTGRES_PORT)/$(POSTGRES_DB)?sslmode=disable
@@ -61,6 +64,7 @@ hooks: ## Pasang git hook (gitleaks, lint, commitlint)
 .PHONY: up down reset logs psql obs-up obs-down tiles tiles-down tiles-smoke
 up: env ## Jalankan PostgreSQL, NATS, Valkey, Garage, Mailpit
 	$(COMPOSE) up -d --build --wait
+	@scripts/db-peran.sh
 
 down: ## Hentikan semua layanan, termasuk Grafana lokal, Martin, dan yang tayang ke internet (data tetap)
 	$(COMPOSE) --profile obs --profile tiles --profile publik down
@@ -101,6 +105,8 @@ psql: ## Buka psql sebagai superuser
 migrate: ## Jalankan migrasi semua layanan
 	@echo "goose up ($(GEO_DATABASE_URL_SAFE))"
 	@cd services/geo-processor && GOWORK=off go tool goose -dir migrations -table ref.goose_db_version postgres "$(GEO_DATABASE_URL)" up
+	@echo "goose up (data pengguna, role siaga_owner)"
+	@cd services/geo-processor && GOWORK=off $(GOOSE_AKUN) "$(OWNER_DATABASE_URL)" up
 
 migrate-down: ## Mundurkan satu migrasi geo-processor
 	@echo "goose down ($(GEO_DATABASE_URL_SAFE))"
@@ -108,6 +114,7 @@ migrate-down: ## Mundurkan satu migrasi geo-processor
 
 migrate-status: ## Status migrasi
 	@cd services/geo-processor && GOWORK=off go tool goose -dir migrations -table ref.goose_db_version postgres "$(GEO_DATABASE_URL)" status
+	@cd services/geo-processor && GOWORK=off $(GOOSE_AKUN) "$(OWNER_DATABASE_URL)" status
 
 regions-fetch: ## Unduh data batas wilayah (PROVINCE=32)
 	scripts/fetch-region-data.sh $(PROVINCE)
@@ -271,7 +278,7 @@ publik-down: ## Turunkan dari internet; PostgreSQL, NATS, dan Garage tetap jalan
 	@scripts/publik.sh down
 
 ##@ Cadangan database (ADR 0045)
-.PHONY: db-cadangan db-cadangan-info db-cadangan-baru db-cadangan-buang-lama db-kunci db-pulih-uji db-pulih
+.PHONY: db-peran db-cadangan db-cadangan-info db-cadangan-baru db-cadangan-buang-lama db-kunci db-pulih-uji db-pulih
 db-cadangan: ## Cadangkan PostgreSQL sekarang (JENIS=penuh untuk cadangan penuh); tanpa ini tetap berjalan tiap 24 jam
 	@scripts/db-cadangan.sh sekarang $(JENIS)
 
@@ -286,6 +293,9 @@ db-pulih: ## Ganti database dengan isi cadangan (WAKTU="2027-01-02 10:00:00+07" 
 
 db-cadangan-baru: ## Setelah make reset: cadangkan database yang sekarang sebagai pengganti yang lama
 	@scripts/db-cadangan.sh baru
+
+db-peran: ## Samakan role, skema, dan password database dengan .env (sudah ikut make up dan make publik)
+	@scripts/db-peran.sh
 
 db-kunci: ## Buat, isi, atau periksa kunci enkripsi cadangan database (ADR 0046)
 	@scripts/db-cadangan.sh kunci
@@ -317,6 +327,8 @@ test-integration: ## Test integrasi (butuh `make up migrate`; paket dijalankan b
 	@echo "test integrasi geo-processor ($(GEO_DATABASE_URL_SAFE))"
 	@cd services/geo-processor && SIAGA_TEST_DATABASE_URL="$(GEO_DATABASE_URL)" SIAGA_TEST_TILES_DATABASE_URL="$(TILES_DATABASE_URL)" \
 	  go test -race -count=1 -p 1 -tags integration ./...
+	@echo "test hak akses data pengguna (RLS)"
+	@$(COMPOSE) exec -T postgres psql -Xq -v ON_ERROR_STOP=1 -U $(POSTGRES_USER) -d $(POSTGRES_DB) < infra/db/tests/akun.sql
 	@echo "test integrasi ingest (Garage http://127.0.0.1:$(or $(GARAGE_S3_PORT),3900))"
 	@cd services/ingest && SIAGA_TEST_S3_ENDPOINT="http://127.0.0.1:$(or $(GARAGE_S3_PORT),3900)" go test -race -count=1 -tags integration ./internal/adapters/s3archive/
 	@echo "test integrasi core-api ($(CORE_DATABASE_URL_SAFE))"

@@ -20,7 +20,7 @@ dotenv() {
 }
 exists() { kubectl -n "$NS" get secret "$1" >/dev/null 2>&1; }
 
-for svc in geo core alert ai tiles; do
+for svc in geo core alert ai tiles owner akun notify; do
   name="siaga-db-$svc"
   exists "$name" && continue
   kubectl -n "$NS" create secret generic "$name" \

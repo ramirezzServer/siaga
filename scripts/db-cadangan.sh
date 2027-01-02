@@ -66,7 +66,7 @@ tunggu_pulih() {
 # Jumlah baris setiap tabel layanan, satu per baris: skema.tabel|jumlah
 HITUNG="select format('%I.%I', schemaname, tablename) || '|' ||
   (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from %I.%I', schemaname, tablename), false, true, '')))[1]
-  from pg_tables where schemaname in ('ref', 'hazard', 'ts', 'core', 'alert', 'ai') order by 1"
+  from pg_tables where schemaname in ('ref', 'hazard', 'ts', 'core', 'alert', 'notify', 'audit', 'ai') order by 1"
 
 uji() {
   local asal nama volume mulai t_salin t_total segmen sebelum pulih sesudah gagal=0 batas
@@ -171,7 +171,7 @@ pulih() {
 
   echo "== 1/4 siapkan image dan hentikan layanan yang memakai database"
   compose build postgres
-  compose stop martin geo-processor core-api migrasi cadangan postgres
+  compose stop martin geo-processor core-api migrasi migrasi-akun cadangan postgres
 
   echo "== 2/4 salin database yang sekarang"
   if docker volume inspect "$VOLUME" >/dev/null 2>&1; then
@@ -192,7 +192,8 @@ pulih() {
   p=$(compose ps -q postgres)
   tunggu_pulih "$p"
   # Password di cadangan berasal dari .env saat itu; samakan dengan .env sekarang.
-  docker exec "$p" bash /docker-entrypoint-initdb.d/900_login_roles.sh
+  # Cadangan lama juga bisa belum mengenal role yang ditambahkan sesudahnya.
+  scripts/db-peran.sh "$p"
   docker exec "$p" bash -c 'psql -Xq -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v u="$POSTGRES_USER" -v p="$POSTGRES_PASSWORD" <<<"ALTER ROLE :\"u\" PASSWORD :'"'p'"';"'
 
   echo "== 4/4 cadangkan hasil pemulihan"
