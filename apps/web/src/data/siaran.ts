@@ -28,6 +28,8 @@ export interface PendengarSiaran {
 /** Tanda hidup datang tiap ±25 detik; lebih lama dari ini sambungannya dianggap mati. */
 const SUNYI = 70_000;
 const GAGAL_MAKS = 2;
+/** Batas dari mulai menyambung sampai `ready`; proxy bisa menerima WebSocket tanpa meneruskannya. */
+const SIAP_MAKS = 15_000;
 
 /** Jeda sebelum mencoba lagi: 1, 2, 4, ... paling lama 60 detik, diacak supaya tidak serentak. */
 export function jedaUlang(ke: number, acak = Math.random()): number {
@@ -39,7 +41,8 @@ export class Siaran {
   private es: EventSource | undefined;
   private terakhir = "";
   private gagal = 0;
-  private pernahSiap = false;
+  /** Jalur yang terakhir berhasil; dipakai lagi saat menyambung ulang. */
+  private jalur: "ws" | "sse" | undefined;
   private perluUlang = true;
   private tutup = false;
   private jam: ReturnType<typeof setTimeout> | undefined;
@@ -55,10 +58,13 @@ export class Siaran {
   private sambung(): void {
     if (this.tutup) return;
     this.dengar.keadaan("menyambung");
-    // WebSocket yang tidak pernah berhasil biasanya dicegat proxy; SSE lewat HTTP biasa.
-    if (this.gagal >= GAGAL_MAKS && !this.pernahSiap && this.gagal % 2 === 0) this.lewatSse();
+    // WebSocket yang tidak pernah berhasil biasanya dicegat proxy; SSE lewat HTTP biasa. Setelah
+    // satu jalur berhasil, jalur itu didahulukan, dan yang lain dicoba berselang bila ia gagal.
+    const utama = this.jalur ?? "ws";
+    const lain = this.gagal >= GAGAL_MAKS && this.gagal % 2 === 0;
+    if ((utama === "sse") !== lain) this.lewatSse();
     else this.lewatWs();
-    this.jagai();
+    this.jagai(SIAP_MAKS);
   }
 
   private lewatWs(): void {
@@ -103,7 +109,7 @@ export class Siaran {
     if (p.reset) this.perluUlang = true;
     if (p.ready) {
       this.gagal = 0;
-      this.pernahSiap = true;
+      this.jalur = this.es ? "sse" : "ws";
       this.dengar.keadaan("tersambung");
       this.dengar.siap(this.perluUlang);
       this.perluUlang = false;
@@ -111,11 +117,11 @@ export class Siaran {
     if (p.hazard) this.dengar.kejadian(p.hazard);
   }
 
-  private jagai(): void {
+  private jagai(batas = SUNYI): void {
     clearTimeout(this.anjing);
     this.anjing = setTimeout(() => {
       this.putus();
-    }, SUNYI);
+    }, batas);
   }
 
   private putus(): void {

@@ -183,9 +183,47 @@ describe("siaran", () => {
       siap: () => undefined,
       kejadian: () => undefined,
     });
+    WsPalsu.semua[0]?.onmessage?.({ data: '{"eventId":"a-1","ready":{}}' });
     WsPalsu.semua[0]?.onmessage?.({ data: "bukan json" });
-    vi.advanceTimersByTime(72_000);
+    vi.advanceTimersByTime(60_000);
+    expect(WsPalsu.semua).toHaveLength(1);
+    vi.advanceTimersByTime(12_000);
     expect(WsPalsu.semua.length).toBeGreaterThan(1);
+    s.hancur();
+  });
+
+  it("bila hanya SSE yang tembus, SSE dipakai lagi saat menyambung ulang", () => {
+    class EsPalsu {
+      static semua: EsPalsu[] = [];
+      onmessage?: (e: { data: string }) => void;
+      onerror?: () => void;
+      constructor(readonly url: string) {
+        EsPalsu.semua.push(this);
+      }
+      close() {
+        return undefined;
+      }
+    }
+    vi.stubGlobal("EventSource", EsPalsu);
+    const keadaan: KeadaanSiaran[] = [];
+    const s = new Siaran("http://rt.test", {
+      keadaan: (k) => keadaan.push(k),
+      siap: () => undefined,
+      kejadian: () => undefined,
+    });
+    // Yang pertama ditolak, yang kedua diterima proxy tetapi tidak pernah `ready`.
+    WsPalsu.semua[0]?.onclose?.();
+    vi.advanceTimersByTime(1100);
+    expect(WsPalsu.semua).toHaveLength(2);
+    vi.advanceTimersByTime(15_000 + 2_100);
+    expect(EsPalsu.semua).toHaveLength(1);
+    EsPalsu.semua[0]?.onmessage?.({ data: '{"eventId":"a-7","ready":{}}' });
+    expect(keadaan.at(-1)).toBe("tersambung");
+
+    EsPalsu.semua[0]?.onerror?.();
+    vi.advanceTimersByTime(1100);
+    expect(EsPalsu.semua[1]?.url).toBe("http://rt.test/v1/events?last_event_id=a-7");
+    expect(WsPalsu.semua).toHaveLength(2);
     s.hancur();
   });
 
