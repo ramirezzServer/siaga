@@ -1,0 +1,18 @@
+{
+  // Cetakan konfigurasi. `make publik-setup` menyalinnya ke wrangler.laptop.jsonc
+  // (tidak di-commit) dengan tunnel_id milik akun Cloudflare yang sedang masuk.
+  "$schema": "https://unpkg.com/wrangler@4.177.0/config-schema.json",
+  "name": "siaga-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Sambungan privat Worker ke tunnel (Workers VPC). Tunnel-nya sendiri tidak
+  // punya alamat publik; satu-satunya jalan masuk adalah Worker ini.
+  "vpc_networks": [{ "binding": "BACKEND", "tunnel_id": "TUNNEL_ID", "remote": true }],
+  "vars": {
+    "CORE_ASAL": "http://core-api:8083",
+    "SIARAN_ASAL": "http://realtime-gateway:8085",
+  },
+  "observability": { "enabled": true, "head_sampling_rate": 0.1 },
+}

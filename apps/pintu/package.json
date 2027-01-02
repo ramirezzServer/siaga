@@ -1,0 +1,15 @@
+{
+  "name": "@siaga/pintu",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cloudflare Worker di depan backend SIAGA: alamat tetap tanpa domain, diteruskan lewat Cloudflare Tunnel (ADR 0044).",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "5.0.1"
+  }
+}

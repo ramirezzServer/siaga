@@ -31,3 +31,7 @@ next-env.d.ts
 # Playwright
 apps/web/test-results/
 apps/web/playwright-report/
+
+# Cloudflare Worker (salinan konfigurasi dengan tunnel_id akun sendiri)
+.wrangler/
+apps/pintu/wrangler.laptop.jsonc
