@@ -27,3 +27,7 @@ Thumbs.db
 # Next.js
 .next/
 next-env.d.ts
+
+# Playwright
+apps/web/test-results/
+apps/web/playwright-report/

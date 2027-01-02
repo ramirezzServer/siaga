@@ -9,8 +9,9 @@
     "build": "NEXT_TELEMETRY_DISABLED=1 next build",
     "start": "next start --port 3100",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src",
-    "test": "vitest run"
+    "lint": "eslint src e2e playwright.config.ts",
+    "test": "vitest run",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "6.0.3",
@@ -27,13 +28,17 @@
     "three": "0.188.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@maplibre/maplibre-gl-style-spec": "27.7.0",
+    "@playwright/test": "1.66.1",
     "@types/geojson": "7946.0.16",
     "@types/node": "24.10.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@types/three": "0.188.0",
+    "@types/ws": "8.18.2",
     "typescript": "~5.9.3",
-    "vitest": "5.0.1"
+    "vitest": "5.0.1",
+    "ws": "8.23.4"
   }
 }

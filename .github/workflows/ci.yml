@@ -170,6 +170,14 @@ jobs:
       - run: pnpm exec turbo run lint typecheck test build
       - name: Anggaran JS awal web (< 200 KB)
         run: node apps/web/scripts/anggaran-js.mjs
+      - name: User story R1 di Chrome (Playwright)
+        run: pnpm --filter @siaga/web run e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: jejak-playwright
+          path: apps/web/test-results
+          retention-days: 7
 
   dart-client:
     name: Klien Dart dari OpenAPI
