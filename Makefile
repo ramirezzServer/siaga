@@ -271,7 +271,7 @@ publik-down: ## Turunkan dari internet; PostgreSQL, NATS, dan Garage tetap jalan
 	@scripts/publik.sh down
 
 ##@ Cadangan database (ADR 0045)
-.PHONY: db-cadangan db-cadangan-info db-cadangan-baru db-pulih-uji db-pulih
+.PHONY: db-cadangan db-cadangan-info db-cadangan-baru db-cadangan-buang-lama db-kunci db-pulih-uji db-pulih
 db-cadangan: ## Cadangkan PostgreSQL sekarang (JENIS=penuh untuk cadangan penuh); tanpa ini tetap berjalan tiap 24 jam
 	@scripts/db-cadangan.sh sekarang $(JENIS)
 
@@ -286,6 +286,12 @@ db-pulih: ## Ganti database dengan isi cadangan (WAKTU="2027-01-02 10:00:00+07" 
 
 db-cadangan-baru: ## Setelah make reset: cadangkan database yang sekarang sebagai pengganti yang lama
 	@scripts/db-cadangan.sh baru
+
+db-kunci: ## Buat, isi, atau periksa kunci enkripsi cadangan database (ADR 0046)
+	@scripts/db-cadangan.sh kunci
+
+db-cadangan-buang-lama: ## Buang cadangan database lama yang belum terenkripsi
+	@scripts/db-cadangan.sh buang-lama
 
 ##@ Kualitas
 .PHONY: gen lint lint-go test test-go test-integration core-load tiles-load realtime-load fuzz check

@@ -9,10 +9,15 @@
 #   ringkas             satu-dua baris keadaan; kode keluar 1 bila bermasalah
 #   info                daftar cadangan dari pgBackRest
 #   rantai-baru         terima database ini sebagai pengganti yang dicadangkan
+#   buang-lama          buang cadangan lama yang belum terenkripsi
 #
 # Tujuan diturunkan dari ARCHIVE_BACKUP_URL (ADR 0022): .../laptop/raw menjadi
 # .../laptop/postgres di bucket yang sama, dengan key yang sama. URL kosong
 # berarti cadangan mati dan database tetap jalan biasa.
+#
+# DB_BACKUP_CIPHER_PASS (ADR 0046) mengenkripsi isi cadangan sebelum dikirim, di
+# jalur sendiri (.../postgres/aes). Begitu jalur itu dipakai, kunci yang hilang
+# dari .env menghentikan pencadangan; tidak pernah kembali ke teks terang.
 set -euo pipefail
 
 JEDA_PENUH=$((7 * 86400))
@@ -20,6 +25,9 @@ JEDA_HARIAN=86400
 JEDA_PERIKSA=900
 DB=${POSTGRES_DB:-siaga}
 export PGDATA=${PGDATA:-/var/lib/postgresql/data} PGUSER=${POSTGRES_USER:-postgres}
+
+# Penanda di dalam data: database ini sudah pernah dicadangkan terenkripsi.
+TANDA=$PGDATA/siaga.terenkripsi
 
 catat() { echo "cadangan: $*"; }
 
@@ -33,6 +41,16 @@ atur() {
     exit 2
   }
   jalur=${jalur%/raw}/postgres
+  if [[ -n "${DB_BACKUP_CIPHER_PASS:-}" ]]; then
+    # Kunci pendek atau salah tempel lebih baik ditolak sekarang daripada
+    # ketahuan saat cadangan dibutuhkan.
+    if [[ ! "$DB_BACKUP_CIPHER_PASS" =~ ^[0-9a-f]{64}$ ]]; then
+      echo "cadangan: DB_BACKUP_CIPHER_PASS harus 64 karakter heksadesimal. Jalankan make db-kunci." >&2
+      exit 2
+    fi
+    jalur+=/aes
+    export PGBACKREST_REPO1_CIPHER_TYPE=aes-256-cbc PGBACKREST_REPO1_CIPHER_PASS=$DB_BACKUP_CIPHER_PASS
+  fi
   export PGBACKREST_STANZA=siaga PGBACKREST_PG1_PATH=$PGDATA PGBACKREST_PG1_USER=$PGUSER
   export PGBACKREST_LOG_LEVEL_CONSOLE=warn PGBACKREST_LOG_LEVEL_STDERR=off PGBACKREST_LOG_LEVEL_FILE=off
   export PGBACKREST_COMPRESS_TYPE=zst PGBACKREST_PROCESS_MAX=2 PGBACKREST_IO_TIMEOUT=30
@@ -100,6 +118,35 @@ umur() {
   jq -r --argjson kini "$(date +%s)" "[.[] | select($2)] | last | if . then (\$kini - .timestamp.stop | floor) else empty end" <<<"$1"
 }
 
+terenkripsi() { [[ -n "${DB_BACKUP_CIPHER_PASS:-}" ]]; }
+
+# jaga_kunci menolak bekerja tanpa kunci bila cadangan terenkripsi sudah ada.
+# Tanpa ini, .env yang kehilangan kuncinya akan mengirim data pribadi sebagai
+# teks terang, atau memulihkan cadangan lama yang sudah ditinggalkan.
+jaga_kunci() {
+  local isi
+  terenkripsi && return 0
+  isi=$(pgbackrest repo-ls aes 2>/dev/null) || {
+    catat "tujuan cadangan tidak terjangkau, dicoba lagi nanti" >&2
+    return 1
+  }
+  [[ -n "$isi" || -f "$TANDA" ]] || return 0
+  catat "BERHENTI: cadangan sudah terenkripsi, tetapi DB_BACKUP_CIPHER_PASS kosong di .env." >&2
+  catat "Ambil kuncinya dari pengelola password, isi lewat make db-kunci." >&2
+  return 1
+}
+
+# kunci_cocok membedakan kunci salah dari internet mati: keduanya membuat
+# pgbackrest info gagal, tetapi penanganannya berlawanan.
+kunci_cocok() {
+  terenkripsi || return 0
+  # Kunci salah kadang lolos pemeriksaan padding, lalu isinya terbaca acak (FormatError).
+  [[ ! "$(pgbackrest info 2>&1 | tr -d '\0')" =~ (Crypto|Format)Error ]] || {
+    echo "DB_BACKUP_CIPHER_PASS bukan kunci cadangan ini; periksa dengan make db-kunci"
+    return 1
+  }
+}
+
 # hak_hapus memastikan key boleh menghapus menurut nama. Setiap cadangan pgBackRest
 # menghapus satu penanda; bila ditolak, cadangan yang datanya sudah terkirim tetap
 # dianggap gagal dan penjadwal akan mengulang cadangan penuh terus-menerus.
@@ -118,6 +165,8 @@ siapkan() {
   local keluaran
   # Cukup sekali per container; tanpa ini setiap putaran menambah transaksi B2.
   [[ ! -f /tmp/siap ]] || return 0
+  jaga_kunci || return 1
+  kunci_cocok >&2 || return 1
   if keluaran=$(pgbackrest stanza-create 2>&1); then
     hak_hapus || return 1
     touch /tmp/siap
@@ -180,6 +229,8 @@ jadwal() {
 pulih() {
   local waktu=${1:-} versi opsi=(--type=default) pustaka
   wajib_atur
+  jaga_kunci
+  kunci_cocok >&2
   if [[ -n "$(ls -A "$PGDATA" 2>/dev/null)" ]]; then
     echo "cadangan: $PGDATA tidak kosong, pemulihan dibatalkan" >&2
     exit 1
@@ -213,6 +264,11 @@ ringkas() {
     echo "cadangan database belum disetel (make backup-setup)"
     return 1
   }
+  if ! terenkripsi && [[ -f "$TANDA" ]]; then
+    echo "pencadangan BERHENTI: DB_BACKUP_CIPHER_PASS hilang dari .env (make db-kunci)"
+    return 1
+  fi
+  kunci_cocok || return 1
   daftar=$(cadangan_json) || {
     echo "tujuan cadangan database tidak terjangkau"
     return 1
@@ -241,13 +297,50 @@ ringkas() {
   elif ((wal >= 0)); then
     echo "WAL terakhir dikirim $(lama "$wal") lalu, $tunggu segmen menunggu"
   fi
+  if terenkripsi; then
+    # Sidik, bukan kuncinya: untuk dicocokkan dengan catatan di pengelola password.
+    echo "cadangan terenkripsi, sidik kunci $(printf %s "$DB_BACKUP_CIPHER_PASS" | sha256sum | cut -c1-8)"
+  else
+    echo "cadangan BELUM terenkripsi; jalankan make db-kunci sebelum akun pengguna dibuka"
+  fi
   return "$gagal"
+}
+
+# buang_lama menyembunyikan cadangan teks terang dari masa sebelum ADR 0046;
+# lifecycle bucket yang menghapusnya. Hanya bila penggantinya sudah utuh.
+buang_lama() {
+  local daftar bagian
+  wajib_atur
+  terenkripsi || {
+    echo "cadangan: DB_BACKUP_CIPHER_PASS kosong, tidak ada pengganti untuk cadangan lama" >&2
+    exit 1
+  }
+  daftar=$(cadangan_json)
+  jq -e 'any(.type == "full")' <<<"$daftar" >/dev/null || {
+    echo "cadangan: belum ada cadangan penuh yang terenkripsi; yang lama dibiarkan" >&2
+    exit 1
+  }
+  export PGBACKREST_REPO1_PATH=${PGBACKREST_REPO1_PATH%/aes}
+  unset PGBACKREST_REPO1_CIPHER_TYPE PGBACKREST_REPO1_CIPHER_PASS
+  # Nama folder ditulis lengkap: folder aes di sebelahnya tidak boleh ikut.
+  for bagian in backup archive; do
+    pgbackrest repo-rm --recurse "$bagian"
+  done
+  catat "cadangan lama yang tidak terenkripsi sudah dibuang"
 }
 
 case "${1:-}" in
 wal)
   atur || exit 0
-  exec pgbackrest archive-push "$2"
+  if ! terenkripsi && [[ -f "$TANDA" ]]; then
+    # Dibuang, bukan digagalkan: WAL yang menumpuk akan memenuhi disk dan
+    # mematikan database. Cadangan berikutnya menutup celahnya; make
+    # publik-check merah sampai kuncinya kembali.
+    echo "cadangan: WAL $2 TIDAK dikirim, DB_BACKUP_CIPHER_PASS hilang dari .env" >&2
+    exit 0
+  fi
+  pgbackrest archive-push "$2"
+  if terenkripsi && [[ ! -f "$TANDA" ]]; then : >"$TANDA"; fi
   ;;
 ambil)
   wajib_atur
@@ -269,11 +362,13 @@ info)
 rantai-baru)
   wajib_atur
   giliran
+  jaga_kunci
   pgbackrest stanza-upgrade
   cadangkan full
   ;;
+buang-lama) buang_lama ;;
 *)
-  echo "Pakai: siaga-pgbackrest wal|ambil|jadwal|sekarang|pulih|ringkas|info|rantai-baru" >&2
+  echo "Pakai: siaga-pgbackrest wal|ambil|jadwal|sekarang|pulih|ringkas|info|rantai-baru|buang-lama" >&2
   exit 2
   ;;
 esac

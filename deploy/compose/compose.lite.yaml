@@ -46,7 +46,21 @@ services:
       - archive_timeout=5min
     # Saat berhenti PostgreSQL mengirim WAL terakhir dulu.
     stop_grace_period: 1m
-    env_file: ../../.env
+    # Disebut satu per satu, bukan env_file: proses database tidak perlu memegang
+    # token tunnel, key sumber data, atau rahasia layanan lain.
+    environment:
+      POSTGRES_USER:
+      POSTGRES_PASSWORD:
+      POSTGRES_DB:
+      SIAGA_GEO_PASSWORD:
+      SIAGA_CORE_PASSWORD:
+      SIAGA_ALERT_PASSWORD:
+      SIAGA_AI_PASSWORD:
+      SIAGA_TILES_PASSWORD:
+      ARCHIVE_BACKUP_URL:
+      ARCHIVE_BACKUP_S3_ACCESS_KEY_ID:
+      ARCHIVE_BACKUP_S3_SECRET_ACCESS_KEY:
+      DB_BACKUP_CIPHER_PASS:
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -80,6 +94,7 @@ services:
       ARCHIVE_BACKUP_URL:
       ARCHIVE_BACKUP_S3_ACCESS_KEY_ID:
       ARCHIVE_BACKUP_S3_SECRET_ACCESS_KEY:
+      DB_BACKUP_CIPHER_PASS:
     volumes:
       - pgdata:/var/lib/postgresql/data:ro
       - pgsocket:/var/run/postgresql

@@ -1,6 +1,6 @@
 # 0045. Cadangan PostgreSQL ke Backblaze B2 dengan pgBackRest
 
-Tanggal: 2027-01-02 · Status: diterima
+Tanggal: 2027-01-02 · Status: diterima; butir 9 diganti ADR 0046
 
 ## Konteks
 
@@ -33,4 +33,5 @@ Pilihan yang ditolak:
 - Lapisan pgBackRest diletakkan di akhir Dockerfile supaya lapisan ekstensi tetap dari cache dan versi TimescaleDB tidak ikut naik.
 - Transaksi terukur dengan S3 tiruan: ±300 tulis dan ±1.400 baca/daftar per hari bila laptop menyala 24 jam.
 - Ukuran WAL di B2 belum diketahui; diperiksa setelah seminggu di halaman bucket B2.
-- Diuji di workspace dengan PostgreSQL 16, pgBackRest 2.50, dan S3 tiruan berversi yang menolak hapus versi: cadangan terjadwal, pemulihan terbaru dan titik waktu, B2 mati lalu hidup, hapus ditolak, cadangan dirusak, `make reset`, dan password baru. **Belum diuji di workspace: B2 sungguhan, serta PostgreSQL 17 dengan TimescaleDB** (keduanya dijalankan CI dan laptop).
+- Diuji di workspace dengan PostgreSQL 16, pgBackRest 2.50, dan S3 tiruan berversi yang menolak hapus versi: cadangan terjadwal, pemulihan terbaru dan titik waktu, B2 mati lalu hidup, hapus ditolak, cadangan dirusak, `make reset`, dan password baru. PostgreSQL 17 dengan TimescaleDB dijalankan CI dan laptop.
+- **Terverifikasi di laptop dengan B2 sungguhan (2 Jan 2027).** Cadangan penuh pertama 62 detik, 40 MiB untuk database 243 MB. `make db-pulih-uji`: 25 tabel cocok (2.480.435 baris prakiraan cuaca), `pg_amcheck` bersih, unduh 77 detik, siap dipakai dalam 100 detik. Key tanpa `deleteFiles` diterima B2.

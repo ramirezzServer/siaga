@@ -21,19 +21,8 @@ compose() { docker compose -f deploy/compose/compose.lite.yaml --env-file .env -
   exit 1
 }
 
-# isi_env NAMA NILAI mengganti atau menambah satu baris .env tanpa mencetak nilainya.
-isi_env() {
-  NAMA=$1 NILAI=$2 python3 - <<'PY'
-import os, re
-nama, nilai = os.environ["NAMA"], os.environ["NILAI"]
-teks = open(".env").read()
-baris = f"{nama}={nilai}"
-pola = re.compile(rf"^{re.escape(nama)}=.*$", re.M)
-teks = pola.sub(lambda _: baris, teks) if pola.search(teks) else teks.rstrip("\n") + f"\n{baris}\n"
-with open(".env", "w") as f:
-    f.write(teks)
-PY
-}
+# shellcheck source=scripts/lib-env.sh
+source scripts/lib-env.sh
 
 # Token tunnel adalah base64 dari {"a": akun, "t": id tunnel, "s": rahasia}.
 id_tunnel() {
@@ -157,6 +146,9 @@ up() {
   if [[ -z "${WEB_ORIGIN:-}" ]]; then
     echo "Catatan: WEB_ORIGIN kosong, jadi siaran langsung menolak web di internet sampai diisi."
   fi
+  if [[ -n "${ARCHIVE_BACKUP_URL:-}" && -z "${DB_BACKUP_CIPHER_PASS:-}" ]]; then
+    echo "Catatan: cadangan database belum terenkripsi. Jalankan sekali: make db-kunci"
+  fi
   compose pull "${LAYANAN[@]}"
   compose up -d --build --wait postgres nats garage cadangan
   # Tanpa --wait: migrasi selesai lalu berhenti, yang dianggap gagal oleh --wait.
@@ -223,7 +215,9 @@ check() {
     salah "web di $WEB_ORIGIN tidak mendapat data" "Periksa CORE_API_URL di Vercel, lalu Redeploy (dibaca saat build)"
   fi
   if isi=$(compose exec -T cadangan siaga-pgbackrest ringkas 2>/dev/null); then
-    while IFS= read -r baris; do lulus "$baris"; done <<<"$isi"
+    while IFS= read -r baris; do
+      if [[ "$baris" == *BELUM* ]]; then echo "  info   $baris"; else lulus "$baris"; fi
+    done <<<"$isi"
   else
     salah "${isi:-container cadangan tidak jalan}" "Lihat: docker logs siaga-cadangan-1 dan docs/setup/cadangan-postgres.md"
   fi

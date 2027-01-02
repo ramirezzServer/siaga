@@ -218,6 +218,7 @@ jobs:
           # Lewat Compose, sama dengan laptop, termasuk cadangannya (ADR 0045).
           # Tujuannya volume Docker, bukan B2: CI tidak memegang key cadangan.
           sed -i 's#^ARCHIVE_BACKUP_URL=.*#ARCHIVE_BACKUP_URL=file:///cadangan/raw#' .env
+          sed -i "s#^DB_BACKUP_CIPHER_PASS=.*#DB_BACKUP_CIPHER_PASS=$(openssl rand -hex 32)#" .env
           docker tag siaga-postgres:ci siaga-postgres:local
           docker volume create uji-cadangan
           docker run --rm -u 0 -v uji-cadangan:/cadangan siaga-postgres:ci chown postgres /cadangan
@@ -279,6 +280,23 @@ jobs:
         run: |
           make -s db-cadangan JENIS=penuh
           UJI_MOUNT=uji-cadangan:/cadangan make -s db-pulih-uji
+          # Setiap berkas cadangan harus berupa keluaran cipher (ADR 0046): diawali
+          # "Salted__", atau untuk bundel, yang tanpa penanda itu, bukan zstd terang.
+          docker run --rm -v uji-cadangan:/cadangan siaga-postgres:ci bash -euc '
+            test -n "$(find /cadangan/postgres/aes -type f -path "*/bundle/*" -print -quit)"
+            terang=$(find /cadangan/postgres -type f -print0 | while IFS= read -r -d "" f; do
+              case "$f:$(od -An -tx1 -N8 "$f" | tr -d " \n")" in
+              *:53616c7465645f5f) ;;
+              */bundle/*:28b52ffd*) echo "$f" ;;
+              */bundle/*) ;;
+              *) echo "$f" ;;
+              esac
+            done)
+            if [[ -n "$terang" ]]; then echo "tidak terenkripsi:"; echo "$terang"; exit 1; fi'
+          if docker run --rm -v uji-cadangan:/cadangan -e ARCHIVE_BACKUP_URL=file:///cadangan/raw \
+            siaga-postgres:ci bash -c 'PGDATA=/tmp/kosong siaga-pgbackrest pulih'; then
+            echo "pemulihan tanpa kunci seharusnya ditolak"; exit 1
+          fi
       - name: Log cadangan bila gagal
         if: failure()
         run: docker logs siaga-cadangan-1; docker logs --tail 50 siaga-postgres-1
