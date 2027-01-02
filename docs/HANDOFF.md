@@ -15,6 +15,8 @@ Rencana: dokumen proyek "SIAGA — Rencana Fase 3" (irisan 3a sampai 3i). Fase 2
 | 3b-1, 3b-2 login          | Keycloak, sesi web                                                                                                             | Belum. Butuh proyek Google Cloud dan OAuth client milik pemilik                                                 |
 | 3c, 3e sampai 3i          | Lokasi tersimpan, push, latihan, Telegram, Saya aman, penutup                                                                  | Belum                                                                                                           |
 
+Persiapan login di web: terusan `/api/siaga` kini hanya membuka `hazards`, `regions`, dan `sources`, dan CSP menolak `<base>`, plugin, serta formulir ke situs lain. CSP untuk skrip (nonce) dikerjakan bersama halaman akun di 3b-2, karena halaman statis sekarang memakai skrip sebaris.
+
 Sebelum 3b-2 membuka pendaftaran: cadangan harus sudah terenkripsi (`make publik-check` menampilkan sidik kunci) dan cadangan lama sudah dibuang.
 
 Catatan workspace asisten: `proxy.golang.org` ditolak dan `modcache-pecahan/` tertinggal dari `go.mod` (x/net v0.62.0, sedangkan repo v0.64.0). Uji Go di sana memakai go.work sementara dengan versi lama; `go mod tidy` untuk modul baru dijalankan skrip pasang di WSL. `TestRuleMatchBoundaries` di geo-processor gagal di arm64 (pembulatan FMA, jarak 3e-16) dan lulus di amd64.
