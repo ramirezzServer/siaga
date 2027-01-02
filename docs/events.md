@@ -25,21 +25,24 @@ Pemilik adalah satu-satunya layanan yang membuat dan memperbarui konfigurasi str
 
 ## Consumer
 
-| Consumer (durable)                     | Stream   | Filter                   | Layanan       | Ack                         |
-| -------------------------------------- | -------- | ------------------------ | ------------- | --------------------------- |
-| `geo-processor-quake`                  | `RAW`    | `raw.quake.>`            | geo-processor | eksplisit, `AckWait` 30 dtk |
-| `geo-processor-weather`                | `RAW`    | `raw.weather.>`          | geo-processor | eksplisit, `AckWait` 30 dtk |
-| `geo-processor-forecast-bmkg`          | `RAW`    | `raw.forecast.bmkg`      | geo-processor | eksplisit, `AckWait` 30 dtk |
-| `geo-processor-forecast-openmeteo`     | `RAW`    | `raw.forecast.openmeteo` | geo-processor | eksplisit, `AckWait` 30 dtk |
-| `geo-processor-aq-openmeteo`           | `RAW`    | `raw.aq.openmeteo`       | geo-processor | eksplisit, `AckWait` 30 dtk |
-| `geo-processor-flood-openmeteo`        | `RAW`    | `raw.flood.openmeteo`    | geo-processor | eksplisit, `AckWait` 30 dtk |
-| `geo-processor-rain-openmeteo`         | `RAW`    | `raw.rain.openmeteo`     | geo-processor | eksplisit, `AckWait` 30 dtk |
-| `geo-processor-aq-openaq`              | `RAW`    | `raw.aq.openaq`          | geo-processor | eksplisit, `AckWait` 30 dtk |
-| `geo-processor-fire-firms`             | `RAW`    | `raw.fire.firms`         | geo-processor | eksplisit, `AckWait` 30 dtk |
-| `geo-processor-hazard-flood-discharge` | `RAW`    | `raw.flood.openmeteo`    | geo-processor | eksplisit, `AckWait` 30 dtk |
-| `geo-processor-hazard-flood-rain`      | `RAW`    | `raw.rain.openmeteo`     | geo-processor | eksplisit, `AckWait` 30 dtk |
-| `geo-processor-hazard-fire`            | `RAW`    | `raw.fire.firms`         | geo-processor | eksplisit, `AckWait` 30 dtk |
-| `geo-processor-source-status`          | `STATUS` | `status.connector.>`     | geo-processor | eksplisit, `AckWait` 30 dtk |
+| Consumer (durable)                     | Stream   | Filter                                 | Layanan       | Ack                         |
+| -------------------------------------- | -------- | -------------------------------------- | ------------- | --------------------------- |
+| `geo-processor-quake`                  | `RAW`    | `raw.quake.>`                          | geo-processor | eksplisit, `AckWait` 30 dtk |
+| `geo-processor-weather`                | `RAW`    | `raw.weather.>`                        | geo-processor | eksplisit, `AckWait` 30 dtk |
+| `geo-processor-forecast-bmkg`          | `RAW`    | `raw.forecast.bmkg`                    | geo-processor | eksplisit, `AckWait` 30 dtk |
+| `geo-processor-forecast-openmeteo`     | `RAW`    | `raw.forecast.openmeteo`               | geo-processor | eksplisit, `AckWait` 30 dtk |
+| `geo-processor-aq-openmeteo`           | `RAW`    | `raw.aq.openmeteo`                     | geo-processor | eksplisit, `AckWait` 30 dtk |
+| `geo-processor-flood-openmeteo`        | `RAW`    | `raw.flood.openmeteo`                  | geo-processor | eksplisit, `AckWait` 30 dtk |
+| `geo-processor-rain-openmeteo`         | `RAW`    | `raw.rain.openmeteo`                   | geo-processor | eksplisit, `AckWait` 30 dtk |
+| `geo-processor-aq-openaq`              | `RAW`    | `raw.aq.openaq`                        | geo-processor | eksplisit, `AckWait` 30 dtk |
+| `geo-processor-fire-firms`             | `RAW`    | `raw.fire.firms`                       | geo-processor | eksplisit, `AckWait` 30 dtk |
+| `geo-processor-hazard-flood-discharge` | `RAW`    | `raw.flood.openmeteo`                  | geo-processor | eksplisit, `AckWait` 30 dtk |
+| `geo-processor-hazard-flood-rain`      | `RAW`    | `raw.rain.openmeteo`                   | geo-processor | eksplisit, `AckWait` 30 dtk |
+| `geo-processor-hazard-fire`            | `RAW`    | `raw.fire.firms`                       | geo-processor | eksplisit, `AckWait` 30 dtk |
+| `geo-processor-source-status`          | `STATUS` | `status.connector.>`                   | geo-processor | eksplisit, `AckWait` 30 dtk |
+| `alert-engine`                         | `HAZARD` | `hazard.*.created`, `hazard.*.updated` | alert-engine  | eksplisit, `AckWait` 60 dtk |
+
+alert-engine mencoba ulang galat sementara tanpa batas jumlah, berbeda dari geo-processor: peringatan tidak boleh hilang hanya karena database mati lebih dari semenit. Pengulangannya berhenti sendiri saat kejadiannya berakhir. Hanya pesan rusak atau yang melanggar batasan database yang masuk `dlq.alert-engine` (ADR 0049).
 
 realtime-gateway tidak memakai durable consumer: setiap instance membaca stream `HAZARD` dengan ordered consumer sementara tanpa ack, memuat 72 jam terakhir saat start lalu mengikuti event baru (ADR 0037). Protokolnya ke klien ada di [realtime.md](realtime.md).
 

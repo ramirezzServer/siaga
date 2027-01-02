@@ -2,7 +2,24 @@
 
 Dokumen ini adalah titik lanjut untuk sesi kerja berikutnya, termasuk chat baru dengan asisten AI. Perbarui setiap akhir sesi.
 
-## Status: Fase 2, 2h-1 tayang; 2h-2 (cadangan PostgreSQL) ditulis, belum dijalankan dengan B2 sungguhan
+## Status: Fase 3 dimulai; 3a-1, 3a-2, dan sebagian 3d ditulis, belum dijalankan di laptop
+
+Rencana: dokumen proyek "SIAGA — Rencana Fase 3" (irisan 3a sampai 3i). Fase 2 selesai kecuali 2h-3 (menunggu VM).
+
+| Irisan                    | Isi                                                                                                                            | Keadaan                                                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| 3a-1 cadangan terenkripsi | `make db-kunci`, enkripsi klien pgBackRest, jalur `postgres/aes`, `make db-cadangan-buang-lama` (ADR 0046)                     | Ditulis. Uji pulih dari B2 menunggu pemilik                                                                     |
+| 3a-2 skema akun           | `siaga_owner`, `siaga_akun`, `siaga_notify`; `infra/db/migrations`; RLS; `make db-peran`; `infra/db/tests/akun.sql` (ADR 0047) | Ditulis, diuji dengan PostgreSQL 16                                                                             |
+| 3d-1 aturan per lokasi    | `services/alert-engine/internal/domain/rule`, data pesisir dan sub-DAS (ADR 0048)                                              | Aturan selesai. **Sisa:** `make ruas-sungai` lalu commit hasilnya, dan laporan replay T3                        |
+| 3d-2 alert-engine         | Consumer `hazard.*`, riwayat, susulan, batas basi, `make alert`, `make latihan` (ADR 0049)                                     | Ditulis, diuji ujung ke ujung. Belum di `make publik`: belum ada akun, dan `alert.outbox` belum ada penerbitnya |
+| 3b-1, 3b-2 login          | Keycloak, sesi web                                                                                                             | Belum. Butuh proyek Google Cloud dan OAuth client milik pemilik                                                 |
+| 3c, 3e sampai 3i          | Lokasi tersimpan, push, latihan, Telegram, Saya aman, penutup                                                                  | Belum                                                                                                           |
+
+Sebelum 3b-2 membuka pendaftaran: cadangan harus sudah terenkripsi (`make publik-check` menampilkan sidik kunci) dan cadangan lama sudah dibuang.
+
+Catatan workspace asisten: `proxy.golang.org` ditolak dan `modcache-pecahan/` tertinggal dari `go.mod` (x/net v0.62.0, sedangkan repo v0.64.0). Uji Go di sana memakai go.work sementara dengan versi lama; `go mod tidy` untuk modul baru dijalankan skrip pasang di WSL. `TestRuleMatchBoundaries` di geo-processor gagal di arm64 (pembulatan FMA, jarak 3e-16) dan lulus di amd64.
+
+### Keadaan akhir Fase 2
 
 Fase 0 sampai 1e-3c-3 ter-commit dan terverifikasi, termasuk fix dokumen CAP basi (ADR 0028), lalu gerbang 1f: **1f-1** demo Fase 1 (12 jam Compose lite, lulus) dan **1f-2** profil full k3d dari kondisi bersih (semua pod Ready, pipa data jalan di cluster, pemakaian RAM terukur). Rencana Fase 2 ada di dokumen proyek "SIAGA — Rencana Fase 2" (irisan 2a–2h, ADR 0029 untuk core-api publik read-only). Replay penuh arsip CAP menemukan dokumen basi (file CAP belum ditimpa saat entri RSS baru muncul) yang membuat Poller menerbitkan ulang pesan lama dan melewatkan pesan baru; dua peringatan Jawa Barat (27 Sep, 20 Okt) hilang karenanya. Fase 1e dipecah: **1e-1** arsip Garage + replay, **1e-2a** OpenTelemetry + dashboard, **1e-2b** deploy (**1e-2b-1** image + CI + manifest, **1e-2b-2** Garage dan Collector di cluster, SOPS, default deny, **1e-2b-3** retensi dan backup arsip), **1e-3** backfill + kalibrasi. 1e-3 dipecah lagi: **1e-3a** pengisian ulang OpenAQ, replay prakiraan BMKG + OpenAQ, peta pemeriksaan titik sungai, **1e-3b** reanalisis GloFAS → ambang banjir → `hazard.flood.*` (**1e-3b-1** pemilihan sel dari reanalisis; **1e-3b-2a** alat ambang banjir dan ambang indeks hujan 7 sub-DAS; **1e-3b-2b** konektor hujan sub-DAS, ambang di geo-processor, `hazard.flood.*`), **1e-3c** dipecah (ADR 0023): **1e-3c-1a** arsip FIRMS dan laporan kalibrasi titik api, **1e-3c-1b** saringan dan aturan terpilih, `hazard.fire.*`, **1e-3c-2** set berlabel T4 dan radius dirasakan (ADR 0024: **1e-3c-2a** alat dan set berlabel T4 dari ISC Bulletin; **1e-3c-2c** keputusan ambang, ADR 0025; **1e-3c-2b** radius dirasakan, ADR 0026), **1e-3c-3** replay CAP.
 
@@ -17,7 +34,7 @@ Irisan 2c dipecah: **2c-1** layanan, protokol, dan test (di-push `9ed4fac`, CI h
 Keputusan pemilik: backend di laptop lewat Cloudflare Tunnel, belum ada domain. Irisan 2h dipecah:
 
 - **2h-1** tayang dari laptop tanpa domain: Worker pintu, profil `publik` di Compose, web di Vercel (ADR 0044, `docs/deploy-backend.md`, `docs/deploy-web.md`). **Selesai 2 Jan 2027** (`9b5a452`, CI hijau): web https://siaga-jabar.vercel.app, backend https://siaga-api.ramirezz.workers.dev. `make publik-check` lulus semua, termasuk WebSocket lewat Workers VPC.
-- **2h-2** cadangan PostgreSQL ke Backblaze B2 dan uji pulih (ADR 0045, `docs/setup/cadangan-postgres.md`). Ditulis; lihat di bawah.
+- **2h-2** cadangan PostgreSQL ke Backblaze B2 dan uji pulih (ADR 0045, `docs/setup/cadangan-postgres.md`). **Selesai 2 Jan 2027** (`e0f30e2`, CI hijau): cadangan penuh pertama 62 detik, 40 MiB untuk database 243 MB; `make db-pulih-uji` mencocokkan 25 tabel (2.480.435 baris prakiraan cuaca), siap dipakai dalam 100 detik.
 - **2h-3** jalur VM dengan k3s (Traefik, cloudflared di cluster, operator SOPS dan CNPG). Menunggu VM tetap.
 
 | Bagian 2h-2 | Isi                                                                                                              |
@@ -27,7 +44,7 @@ Keputusan pemilik: backend di laptop lewat Cloudflare Tunnel, belum ada domain. 
 | Laptop      | `scripts/db-cadangan.sh`: `make db-cadangan`, `db-cadangan-info`, `db-pulih-uji`, `db-pulih`, `db-cadangan-baru` |
 | CI          | Job `database` memulihkan database hasil impor Jawa Barat dari cadangannya                                       |
 
-Langkah di WSL: `make publik`, `make db-pulih-uji`, `make publik-check`, lalu aturan lifecycle di web B2. **Belum teruji:** B2 sungguhan (terutama hapus menurut nama tanpa `deleteFiles`) dan PostgreSQL 17 dengan TimescaleDB.
+B2 menerima hapus menurut nama dari key tanpa `deleteFiles`, dan PostgreSQL 17 dengan TimescaleDB pulih utuh.
 
 Catatan workspace asisten: Docker daemon kini bisa dinyalakan (`dockerd`), tetapi Docker Hub ditolak. Image pengganti dibuat dengan `debootstrap` + paket apt Ubuntu, dan S3 berversi dengan `moto` di belakang `cheroot` ber-TLS.
 
