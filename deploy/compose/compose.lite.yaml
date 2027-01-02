@@ -1,8 +1,28 @@
 # Profil "lite" (~2 GB RAM): data store inti dan object storage untuk
 # pengembangan harian. Profil tambahan "obs" (make obs-up) menambah Grafana
-# dan penyimpan telemetri lokal.
+# dan penyimpan telemetri lokal; "publik" (make publik) menjalankan layanan
+# SIAGA sebagai container dan membukanya ke internet lewat Cloudflare Tunnel.
 # Jalankan dari root repo: make up
 name: siaga
+
+# Pengaman bersama layanan SIAGA di profil publik, sama dengan podSpec di cluster.
+x-layanan: &layanan
+  profiles: ["publik"]
+  restart: unless-stopped
+  read_only: true
+  tmpfs: ["/tmp:size=64m"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    options: { max-size: "10m", max-file: "3" }
+
+# Variabel tanpa nilai diambil dari .env; yang tidak diisi tidak diteruskan.
+x-telemetri: &telemetri
+  LOG_LEVEL:
+  SIAGA_ENV: publik
+  OTEL_EXPORTER_OTLP_ENDPOINT:
+  OTEL_EXPORTER_OTLP_HEADERS:
+  OTEL_METRIC_EXPORT_INTERVAL:
 
 services:
   postgres:
@@ -10,6 +30,8 @@ services:
       context: ../..
       dockerfile: deploy/images/postgres/Dockerfile
     image: siaga-postgres:local
+    # Ikut menyala lagi bersama Docker Desktop selama belum `make down` (profil publik).
+    restart: unless-stopped
     env_file: ../../.env
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
@@ -25,6 +47,7 @@ services:
 
   nats:
     image: nats:2.11-alpine
+    restart: unless-stopped
     command: ["--jetstream", "--store_dir=/data", "--http_port=8222"]
     ports:
       - "127.0.0.1:4222:4222"
@@ -51,6 +74,7 @@ services:
   # dari environment bila belum ada (idempotent).
   garage:
     image: dxflrs/garage:v2.3.0
+    restart: unless-stopped
     command: ["/garage", "server", "--single-node", "--default-bucket"]
     environment:
       GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?jalankan make env}
@@ -118,6 +142,125 @@ services:
     ports:
       - "127.0.0.1:8025:8025"
       - "127.0.0.1:1025:1025"
+
+  # --- Profil publik (ADR 0044): backend yang tayang ke internet dari laptop.
+  # Nyalakan dengan `make publik`, bukan langsung, supaya tidak berjalan dua
+  # kali dengan `make ingest` dan kawan-kawan. Image dari job CI `images`.
+  migrasi:
+    <<: *layanan
+    image: ${SIAGA_REGISTRY:-ghcr.io/ramirezzserver}/siaga-geo-processor:${SIAGA_TAG:-main}
+    restart: "no"
+    entrypoint: ["/usr/local/bin/goose"]
+    command: ["-dir=/migrations", "-table=ref.goose_db_version", "up"]
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: postgres://siaga_geo:${SIAGA_GEO_PASSWORD:?jalankan make env}@postgres:5432/${POSTGRES_DB:-siaga}?sslmode=disable
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  geo-processor:
+    <<: *layanan
+    image: ${SIAGA_REGISTRY:-ghcr.io/ramirezzserver}/siaga-geo-processor:${SIAGA_TAG:-main}
+    mem_limit: 256m
+    environment:
+      <<: *telemetri
+      DATABASE_URL: postgres://siaga_geo:${SIAGA_GEO_PASSWORD:?jalankan make env}@postgres:5432/${POSTGRES_DB:-siaga}?sslmode=disable
+      NATS_URL: nats://nats:4222
+      GEO_HTTP_ADDR: 0.0.0.0:8082
+      GOMEMLIMIT: 230MiB
+      QUAKE_DEDUP_CROSS_SOURCE:
+      QUAKE_DEDUP_REVISION:
+    ports:
+      - "127.0.0.1:8082:8082"
+    depends_on:
+      migrasi: { condition: service_completed_successfully }
+      nats: { condition: service_healthy }
+
+  ingest:
+    <<: *layanan
+    image: ${SIAGA_REGISTRY:-ghcr.io/ramirezzserver}/siaga-ingest:${SIAGA_TAG:-main}
+    mem_limit: 256m
+    environment:
+      <<: *telemetri
+      NATS_URL: nats://nats:4222
+      INGEST_HTTP_ADDR: 0.0.0.0:8081
+      INGEST_ARCHIVE_URL: s3://${ARCHIVE_BUCKET:-siaga-arsip}/raw?endpoint=http://garage:3900
+      ARCHIVE_S3_ACCESS_KEY_ID:
+      ARCHIVE_S3_SECRET_ACCESS_KEY:
+      INGEST_BMKG_PER_MINUTE:
+      INGEST_OPENMETEO_PROVINCES:
+      INGEST_OPENAQ_BBOX:
+      INGEST_FIRMS_BBOX:
+      OPENAQ_API_KEY:
+      FIRMS_MAP_KEY:
+      GOMEMLIMIT: 230MiB
+    ports:
+      - "127.0.0.1:8081:8081"
+    depends_on:
+      nats: { condition: service_healthy }
+      garage: { condition: service_healthy }
+
+  core-api:
+    <<: *layanan
+    image: ${SIAGA_REGISTRY:-ghcr.io/ramirezzserver}/siaga-core-api:${SIAGA_TAG:-main}
+    mem_limit: 320m
+    environment:
+      <<: *telemetri
+      DATABASE_URL: postgres://siaga_core:${SIAGA_CORE_PASSWORD:?jalankan make env}@postgres:5432/${POSTGRES_DB:-siaga}?sslmode=disable
+      NODE_OPTIONS: --max-old-space-size=160
+      # Lalu lintas publik: sepersepuluh trace sudah cukup, sisanya kuota Grafana Cloud.
+      OTEL_TRACES_SAMPLER: parentbased_traceidratio
+      OTEL_TRACES_SAMPLER_ARG: "0.1"
+    ports:
+      - "127.0.0.1:8083:8083"
+    networks: [default, tepi]
+    depends_on:
+      migrasi: { condition: service_completed_successfully }
+
+  realtime-gateway:
+    <<: *layanan
+    image: ${SIAGA_REGISTRY:-ghcr.io/ramirezzserver}/siaga-realtime-gateway:${SIAGA_TAG:-main}
+    mem_limit: 512m
+    environment:
+      <<: *telemetri
+      NATS_URL: nats://nats:4222
+      REALTIME_HTTP_ADDR: 0.0.0.0:8085
+      # Asal halaman web di internet, ditambah web lokal untuk pengembangan.
+      REALTIME_ORIGINS: ${WEB_ORIGIN:-https://belum-diisi.invalid},http://localhost:3100
+      REALTIME_MAX_CONNECTIONS: "6000"
+      GOMEMLIMIT: 460MiB
+    ports:
+      - "127.0.0.1:8085:8085"
+    networks: [default, tepi]
+    depends_on:
+      nats: { condition: service_healthy }
+
+  # Sambungan keluar ke Cloudflare; tidak ada port yang dibuka. Hanya di
+  # jaringan `tepi`, jadi tidak bisa menjangkau PostgreSQL, NATS, atau Garage
+  # lewat jaringan Compose walaupun akun Cloudflare-nya bocor. Workers VPC
+  # mewajibkan QUIC (UDP 7844 keluar).
+  cloudflared:
+    <<: *layanan
+    image: cloudflare/cloudflared:2026.12.2
+    command: ["tunnel", "--no-autoupdate", "run"]
+    mem_limit: 256m
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+      TUNNEL_TRANSPORT_PROTOCOL: quic
+      TUNNEL_METRICS: 127.0.0.1:20241
+    networks: [tepi]
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "ready"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 6
+    depends_on:
+      core-api: { condition: service_started }
+      realtime-gateway: { condition: service_started }
+
+networks:
+  tepi:
 
 volumes:
   pgdata:

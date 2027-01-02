@@ -62,11 +62,11 @@ hooks: ## Pasang git hook (gitleaks, lint, commitlint)
 up: env ## Jalankan PostgreSQL, NATS, Valkey, Garage, Mailpit
 	$(COMPOSE) up -d --build --wait
 
-down: ## Hentikan layanan, termasuk Grafana lokal dan Martin (data tetap)
-	$(COMPOSE) --profile obs --profile tiles down
+down: ## Hentikan semua layanan, termasuk Grafana lokal, Martin, dan yang tayang ke internet (data tetap)
+	$(COMPOSE) --profile obs --profile tiles --profile publik down
 
 reset: ## Hapus semua data lokal lalu mulai ulang dari nol
-	$(COMPOSE) --profile obs --profile tiles down -v
+	$(COMPOSE) --profile obs --profile tiles --profile publik down -v
 	$(MAKE) up
 
 obs-up: env ## Jalankan Grafana + Prometheus + Tempo + Loki lokal (~1 GB RAM), dashboard di http://127.0.0.1:3300
@@ -255,6 +255,20 @@ felt-radius: ## Kalibrasi radius dirasakan gempa dari arsip gempadirasakan BMKG 
 	@case " $(ARGS) " in *" -plan "*) echo "-plan: kalibrasi dilewati" ;; *) \
 	  (cd services/geo-processor && go run ./cmd/calibrate-felt) && \
 	  pnpm exec prettier --write --log-level warn docs/calibration/radius-dirasakan.md ;; esac
+
+##@ Tayang ke internet dari laptop (ADR 0044)
+.PHONY: publik-setup publik publik-check publik-down
+publik-setup: env ## Sekali: login Cloudflare, buat tunnel, dan pasang Worker pintu (alamat tetap *.workers.dev)
+	@scripts/publik.sh setup
+
+publik: env ## Jalankan ingest, geo-processor, core-api, realtime-gateway, dan tunnel sebagai container (pengganti make ingest/geo/core/realtime)
+	@scripts/publik.sh up
+
+publik-check: ## Periksa jalur publik dari luar: tunnel, API, siaran, alamat tertutup, izin asal web
+	@scripts/publik.sh check
+
+publik-down: ## Turunkan dari internet; PostgreSQL, NATS, dan Garage tetap jalan
+	@scripts/publik.sh down
 
 ##@ Kualitas
 .PHONY: gen lint lint-go test test-go test-integration core-load tiles-load realtime-load fuzz check
