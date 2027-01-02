@@ -29,4 +29,4 @@ Pilihan yang ditolak:
 - Paket gratis Workers dibatasi 100.000 permintaan per hari. Di atas itu Cloudflare menolak, bukan menagih.
 - Backend hanya hidup selama laptop menyala dan tidak tidur.
 - Batas permintaan per IP belum ada: permintaan halaman datang dari alamat Vercel, jadi batas per IP akan mengenai semua pengunjung sekaligus.
-- Diuji di runtime Workers (workerd) dengan backend tiruan: penerusan, SSE lebih dari 10 detik, WebSocket, backend mati. **Binding VPC, tunnel sungguhan, dan container profil `publik` belum pernah dijalankan.**
+- Diuji di runtime Workers (workerd) dengan backend tiruan: penerusan, SSE lebih dari 10 detik, WebSocket, backend mati. Setelah itu dijalankan sungguhan (2 Jan 2027, `make publik-check` lulus semua): tunnel dibuat otomatis, SSE dan **WebSocket tembus lewat Workers VPC**, container profil `publik` jalan, dan web tayang di https://siaga-jabar.vercel.app.

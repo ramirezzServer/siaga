@@ -4,6 +4,8 @@ Arsip payload mentah di Garage dikemas setiap hari ke Backblaze B2: satu bundel 
 
 B2 dipilih karena bisa dibuat tanpa kartu kredit: 10 GB pertama gratis dan API kompatibel S3. Proyeksi pemakaian ±2 GB per tahun bila ingest jalan 24 jam.
 
+Database PostgreSQL dicadangkan ke bucket yang sama; lihat `docs/setup/cadangan-postgres.md` (ADR 0045).
+
 ## Sekali: bucket, key, dan `.env`
 
 1. **Batas biaya.** Masuk ke web B2 → **Caps & Alerts**. Isi keempat cap harian (penyimpanan, unduhan, Class B, Class C) dengan `$0` dan nyalakan alert email. Dengan cap $0, B2 menolak request yang melewati jatah gratis (galat 403) alih-alih menagih.

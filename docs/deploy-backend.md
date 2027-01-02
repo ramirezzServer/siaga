@@ -46,6 +46,6 @@ Setelah punya: tambahkan domain ke Cloudflare, ganti nameserver di registrar, la
 
 ## Pindah ke VM
 
-Jalur sementara di VM Linux mana pun (x86 atau ARM, 4 GB RAM): pasang Docker, clone repo, salin `.env`, pulihkan database, lalu `make publik` di sana dan `make publik-down` di laptop. Tunnel dan alamatnya ikut pindah. Jalankan di satu tempat saja: dua cloudflared dengan token yang sama membagi pengunjung ke dua database.
+Jalur sementara di VM Linux mana pun (x86 atau ARM, 4 GB RAM): pasang Docker, clone repo, salin `.env`, `make db-pulih` (`docs/setup/cadangan-postgres.md`), lalu `make publik` di sana dan `make publik-down` di laptop. Tunnel dan alamatnya ikut pindah. Jalankan di satu tempat saja: dua cloudflared dengan token yang sama membagi pengunjung ke dua database.
 
 Untuk mahasiswa, pilihan tanpa kartu adalah Azure for Students (kredit USD 100 untuk 12 bulan, verifikasi email kampus). Kreditnya hanya cukup beberapa bulan untuk VM 4 GB, jadi cocok untuk masa showcase. Jalur k3s (manifest `deploy/k8s/prod`) menyusul bila VM tetap sudah ada.
