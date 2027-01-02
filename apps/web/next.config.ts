@@ -8,8 +8,10 @@ const config: NextConfig = {
   rewrites: () =>
     Promise.resolve([
       {
-        source: "/api/siaga/:jalur*",
-        destination: `${process.env["CORE_API_URL"] ?? "http://127.0.0.1:8083"}/:jalur*`,
+        // Hanya data publik: health check, metrik, dan alamat akun (fase 3) tidak pernah
+        // lewat sini, juga bila CORE_API_URL menunjuk langsung ke core-api.
+        source: "/api/siaga/v1/:bagian(hazards|regions|sources)/:jalur*",
+        destination: `${process.env["CORE_API_URL"] ?? "http://127.0.0.1:8083"}/v1/:bagian/:jalur*`,
       },
     ]),
   experimental: { agentUpgrade: false },
@@ -23,7 +25,11 @@ const config: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          {
+            key: "Content-Security-Policy",
+            value: "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
+          },
         ],
       },
       {
