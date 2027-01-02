@@ -119,6 +119,8 @@ CREATE TABLE alert.notification (
 );
 CREATE INDEX notification_inbox_idx ON alert.notification (account_id, created_at DESC);
 CREATE INDEX notification_event_idx ON alert.notification (event_id);
+-- Mencari gempa lain yang berdekatan waktunya (penggabungan susulan).
+CREATE INDEX notification_quake_idx ON alert.notification (occurred_at) WHERE event_kind = 'quake' AND push;
 CREATE INDEX notification_place_idx ON alert.notification (place_id);
 COMMENT ON TABLE alert.notification IS 'Peringatan per pengguna (alert-engine); juga kotak masuk di web';
 

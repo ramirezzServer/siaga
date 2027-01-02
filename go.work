@@ -5,6 +5,7 @@ toolchain go1.27.5
 use (
 	./libs/go/contracts
 	./libs/go/platform
+	./services/alert-engine
 	./services/geo-processor
 	./services/ingest
 	./services/realtime-gateway
