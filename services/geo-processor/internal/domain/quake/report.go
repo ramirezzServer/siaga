@@ -30,6 +30,9 @@ type Source string
 const (
 	SourceBMKG Source = "bmkg"
 	SourceUSGS Source = "usgs"
+	// SourceDrill hanya untuk kejadian latihan (Policy.Drill); laporan sumber
+	// dengan nilai ini ditolak Validate.
+	SourceDrill Source = "drill"
 )
 
 // rank menentukan sumber utama sebuah kejadian: angka kecil menang. BMKG
@@ -40,6 +43,8 @@ func (s Source) rank() int {
 		return 0
 	case SourceUSGS:
 		return 1
+	case SourceDrill: // latihan tidak pernah menjadi laporan sumber
+		return math.MaxInt
 	default:
 		return math.MaxInt
 	}

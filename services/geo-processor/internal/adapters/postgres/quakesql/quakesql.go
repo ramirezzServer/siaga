@@ -113,14 +113,14 @@ WHERE source = $1 AND source_event_id = $2 AND event_id IS NOT NULL`
 // saat memperbarui; kejadian yang sudah kedaluwarsa tetap kedaluwarsa.
 const SaveEvent = `INSERT INTO hazard.event (
   id, kind, level, primary_source, source_event_id, occurred_at, detected_at, expires_at,
-  location, area, title, summary, revision, content_sha256
+  location, area, title, summary, revision, content_sha256, drill
 ) VALUES (
   $1, 'quake', $2, $3, $4, $5, $6, $7,
   ST_SetSRID(ST_MakePoint($9, $8), 4326),
   CASE WHEN $10::float8 > 0
     THEN ST_Multi(ST_Buffer(ST_SetSRID(ST_MakePoint($9, $8), 4326)::geography, $10::float8 * 1000.0, 'quad_segs=16')::geometry)
   END,
-  $11, $12, $13, $14
+  $11, $12, $13, $14, $3::text = 'drill'
 )
 ON CONFLICT (id) DO UPDATE SET
   level = EXCLUDED.level,

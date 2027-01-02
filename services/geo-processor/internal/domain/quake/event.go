@@ -156,6 +156,7 @@ func summary(s Solution, feltKm float64) string {
 		parts = append(parts, "Sumber: BMKG.")
 	case SourceUSGS:
 		parts = append(parts, "Sumber: USGS.")
+	case SourceDrill:
 	}
 	return strings.Join(parts, " ")
 }

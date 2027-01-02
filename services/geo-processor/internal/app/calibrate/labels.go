@@ -228,6 +228,8 @@ func EvaluateLabels(rows []Labeled, rules []LabelRule, subsets []Subset, maxMiss
 			g.bmkg = append(g.bmkg, r)
 		case quake.SourceUSGS:
 			g.usgs = append(g.usgs, r)
+		case quake.SourceDrill:
+			fallthrough
 		default:
 			return rep, fmt.Errorf("origin %s: sumber tidak dikenal", r.Key)
 		}

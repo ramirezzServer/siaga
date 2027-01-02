@@ -95,6 +95,7 @@ func Hazard(a quake.Assessment, revision int) *hazardv1.Hazard {
 		Title:               a.Title,
 		Summary:             a.Summary,
 		Revision:            u32(revision),
+		Drill:               p.Key.Source == quake.SourceDrill,
 		ImpactedRegionCount: u32(len(a.Impacts)),
 		Detail: &hazardv1.Hazard_Earthquake{Earthquake: &hazardv1.EarthquakeDetail{
 			Magnitude:        p.Magnitude,
@@ -150,6 +151,8 @@ func Source(s quake.Source) hazardv1.Source {
 		return hazardv1.Source_SOURCE_BMKG
 	case quake.SourceUSGS:
 		return hazardv1.Source_SOURCE_USGS
+	case quake.SourceDrill:
+		return hazardv1.Source_SOURCE_DRILL
 	default:
 		return hazardv1.Source_SOURCE_UNSPECIFIED
 	}
