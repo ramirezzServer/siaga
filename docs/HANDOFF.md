@@ -2,18 +2,18 @@
 
 Dokumen ini adalah titik lanjut untuk sesi kerja berikutnya, termasuk chat baru dengan asisten AI. Perbarui setiap akhir sesi.
 
-## Status: Fase 3 dimulai; 3a-1, 3a-2, dan sebagian 3d ditulis, belum dijalankan di laptop
+## Status: Fase 3; 3a selesai di laptop, 3d tinggal alur sungai, berikutnya login (3b)
 
 Rencana: dokumen proyek "SIAGA — Rencana Fase 3" (irisan 3a sampai 3i). Fase 2 selesai kecuali 2h-3 (menunggu VM).
 
-| Irisan                    | Isi                                                                                                                            | Keadaan                                                                                                         |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| 3a-1 cadangan terenkripsi | `make db-kunci`, enkripsi klien pgBackRest, jalur `postgres/aes`, `make db-cadangan-buang-lama` (ADR 0046)                     | Ditulis. Uji pulih dari B2 menunggu pemilik                                                                     |
-| 3a-2 skema akun           | `siaga_owner`, `siaga_akun`, `siaga_notify`; `infra/db/migrations`; RLS; `make db-peran`; `infra/db/tests/akun.sql` (ADR 0047) | Ditulis, diuji dengan PostgreSQL 16                                                                             |
-| 3d-1 aturan per lokasi    | `services/alert-engine/internal/domain/rule`, data pesisir dan sub-DAS (ADR 0048)                                              | Aturan selesai. **Sisa:** `make ruas-sungai` lalu commit hasilnya, dan laporan replay T3                        |
-| 3d-2 alert-engine         | Consumer `hazard.*`, riwayat, susulan, batas basi, `make alert`, `make latihan` (ADR 0049)                                     | Ditulis, diuji ujung ke ujung. Belum di `make publik`: belum ada akun, dan `alert.outbox` belum ada penerbitnya |
-| 3b-1, 3b-2 login          | Keycloak, sesi web                                                                                                             | Belum. Butuh proyek Google Cloud dan OAuth client milik pemilik                                                 |
-| 3c, 3e sampai 3i          | Lokasi tersimpan, push, latihan, Telegram, Saya aman, penutup                                                                  | Belum                                                                                                           |
+| Irisan                    | Isi                                                                                                                            | Keadaan                                                                                                                                       |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3a-1 cadangan terenkripsi | `make db-kunci`, enkripsi klien pgBackRest, jalur `postgres/aes`, `make db-cadangan-buang-lama` (ADR 0046)                     | **Selesai 2 Jan 2027**: uji pulih dari B2 lulus (26 tabel, 107 detik), lifecycle B2 14 hari. Sisa: `make db-cadangan-buang-lama` oleh pemilik |
+| 3a-2 skema akun           | `siaga_owner`, `siaga_akun`, `siaga_notify`; `infra/db/migrations`; RLS; `make db-peran`; `infra/db/tests/akun.sql` (ADR 0047) | **Selesai 2 Jan 2027**: migrasi terpasang dan role disamakan di laptop                                                                        |
+| 3d-1 aturan per lokasi    | `services/alert-engine/internal/domain/rule`, data pesisir dan sub-DAS (ADR 0048)                                              | Aturan dan replay T3 selesai (ADR 0050). **Sisa:** `make ruas-sungai` lalu commit hasilnya                                                    |
+| 3d-2 alert-engine         | Consumer `hazard.*`, riwayat, susulan, batas basi, `make alert`, `make latihan` (ADR 0049)                                     | Ditulis, diuji ujung ke ujung. Belum di `make publik`: belum ada akun, dan `alert.outbox` belum ada penerbitnya                               |
+| 3b-1, 3b-2 login          | Keycloak, sesi web                                                                                                             | Belum. Butuh proyek Google Cloud dan OAuth client milik pemilik                                                                               |
+| 3c, 3e sampai 3i          | Lokasi tersimpan, push, latihan, Telegram, Saya aman, penutup                                                                  | Belum                                                                                                                                         |
 
 Persiapan login di web: terusan `/api/siaga` kini hanya membuka `hazards`, `regions`, dan `sources`, dan CSP menolak `<base>`, plugin, serta formulir ke situs lain. CSP untuk skrip (nonce) dikerjakan bersama halaman akun di 3b-2, karena halaman statis sekarang memakai skrip sebaris.
 

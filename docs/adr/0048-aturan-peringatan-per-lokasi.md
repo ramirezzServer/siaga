@@ -21,4 +21,4 @@ geo-processor memberi satu tingkat per kejadian. Yang dibutuhkan pengguna adalah
 - Kotak pencarian lokasi di database diuji dengan fuzzing: tidak ada lokasi bertingkat Waspada ke atas yang berada di luarnya.
 - Data geografi dibangun `scripts/bangun-geodata-peringatan.py` dan diperiksa saat layanan menyala; data rusak menghentikan start.
 - Angka 2 km untuk pesisir dan 7,5 km untuk ruas sungai adalah pilihan awal, bukan batas resmi.
-- **Belum ada**: laporan replay T3 (0 Siaga/Bahaya salah sasaran) dan isi `ruas-sungai-32.csv`.
+- Laporan replay T3 ada di ADR 0050. **Belum ada**: isi `ruas-sungai-32.csv`.

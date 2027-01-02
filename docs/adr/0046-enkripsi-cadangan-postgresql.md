@@ -23,4 +23,5 @@ Pilihan yang ditolak: kunci asimetris (age) di depan pgBackRest, karena menghila
 - Kunci hilang berarti cadangan tidak terbuka. `publik-check` menampilkan sidik kunci (8 karakter SHA-256), bukan kuncinya.
 - Mengganti kunci berarti jalur dan rantai cadangan baru; belum ada perintahnya.
 - Arsip payload mentah (`raw`) tetap tanpa enkripsi klien: isinya data publik.
-- Terverifikasi di workspace dengan PostgreSQL 16 dan pgBackRest 2.50: pindah dari teks terang, kunci salah, kunci hilang, pulih, dan buang yang lama. CI memeriksa bahwa tidak ada berkas cadangan yang terang. **B2 sungguhan diuji di laptop.**
+- Terverifikasi di workspace dengan PostgreSQL 16 dan pgBackRest 2.50: pindah dari teks terang, kunci salah, kunci hilang, pulih, dan buang yang lama. CI memeriksa bahwa tidak ada berkas cadangan yang terang. Berkas `.pgbi` (tabel di atas 2 MiB) terenkripsi tanpa penanda `Salted__`, jadi dikenali lewat tidak adanya penanda zstd.
+- **Terverifikasi di laptop dengan B2 sungguhan (2 Jan 2027).** Cadangan penuh terenkripsi 42 MiB untuk database 261 MB. `make db-pulih-uji` mencocokkan 26 tabel (2.559.652 baris prakiraan cuaca), unduh 89 detik, siap dipakai dalam 107 detik. Lifecycle bucket sudah 14 hari.
