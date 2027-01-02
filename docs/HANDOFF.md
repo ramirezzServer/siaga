@@ -2,7 +2,7 @@
 
 Dokumen ini adalah titik lanjut untuk sesi kerja berikutnya, termasuk chat baru dengan asisten AI. Perbarui setiap akhir sesi.
 
-## Status: Fase 2, irisan 2e-4 sampai 2g selesai di web; berikutnya 2h (deploy, menunggu keputusan VM dan domain)
+## Status: Fase 2, irisan 2h-1 (tayang dari laptop) ditulis, belum pernah dijalankan dengan akun sungguhan
 
 Fase 0 sampai 1e-3c-3 ter-commit dan terverifikasi, termasuk fix dokumen CAP basi (ADR 0028), lalu gerbang 1f: **1f-1** demo Fase 1 (12 jam Compose lite, lulus) dan **1f-2** profil full k3d dari kondisi bersih (semua pod Ready, pipa data jalan di cluster, pemakaian RAM terukur). Rencana Fase 2 ada di dokumen proyek "SIAGA — Rencana Fase 2" (irisan 2a–2h, ADR 0029 untuk core-api publik read-only). Replay penuh arsip CAP menemukan dokumen basi (file CAP belum ditimpa saat entri RSS baru muncul) yang membuat Poller menerbitkan ulang pesan lama dan melewatkan pesan baru; dua peringatan Jawa Barat (27 Sep, 20 Okt) hilang karenanya. Fase 1e dipecah: **1e-1** arsip Garage + replay, **1e-2a** OpenTelemetry + dashboard, **1e-2b** deploy (**1e-2b-1** image + CI + manifest, **1e-2b-2** Garage dan Collector di cluster, SOPS, default deny, **1e-2b-3** retensi dan backup arsip), **1e-3** backfill + kalibrasi. 1e-3 dipecah lagi: **1e-3a** pengisian ulang OpenAQ, replay prakiraan BMKG + OpenAQ, peta pemeriksaan titik sungai, **1e-3b** reanalisis GloFAS → ambang banjir → `hazard.flood.*` (**1e-3b-1** pemilihan sel dari reanalisis; **1e-3b-2a** alat ambang banjir dan ambang indeks hujan 7 sub-DAS; **1e-3b-2b** konektor hujan sub-DAS, ambang di geo-processor, `hazard.flood.*`), **1e-3c** dipecah (ADR 0023): **1e-3c-1a** arsip FIRMS dan laporan kalibrasi titik api, **1e-3c-1b** saringan dan aturan terpilih, `hazard.fire.*`, **1e-3c-2** set berlabel T4 dan radius dirasakan (ADR 0024: **1e-3c-2a** alat dan set berlabel T4 dari ISC Bulletin; **1e-3c-2c** keputusan ambang, ADR 0025; **1e-3c-2b** radius dirasakan, ADR 0026), **1e-3c-3** replay CAP.
 
@@ -11,6 +11,20 @@ Irisan 2a dipecah: **2a-1** kontrak dan core-api baca publik (selesai, `0d4d20e`
 Irisan 2b dipecah: **2b-1** fungsi tile, Martin di Compose, keputusan basemap (di-push `28503b0`, CI hijau, `make tiles-smoke` lulus di WSL), **2b-2** Martin di cluster (manifest, NetworkPolicy, Ingress `tiles.siaga.localhost`, metrik ke Collector dan dashboard, uji beban k6; di-push `ce12203`, CI hijau, terverifikasi di cluster 21 Des), ditambah `ingest -streams` untuk cluster tanpa ingest.
 
 Irisan 2c dipecah: **2c-1** layanan, protokol, dan test (di-push `9ed4fac`, CI hijau, jalan di WSL 1 Jan), **2c-2** gateway di cluster (manifest, NetworkPolicy, Ingress `rt.siaga.localhost`, Tilt, baris dashboard, uji beban k6 5.000 koneksi; di-push `1d78e9a`, terverifikasi di cluster 1 Jan).
+
+### Fase 2h: deploy
+
+2e-4 sampai 2g di-push (`79476d8`, CI hijau). Keputusan pemilik: backend di laptop lewat Cloudflare Tunnel, belum ada domain. Irisan 2h dipecah:
+
+- **2h-1** tayang dari laptop tanpa domain: Worker pintu, profil `publik` di Compose, web di Vercel (ADR 0044, `docs/deploy-backend.md`, `docs/deploy-web.md`).
+- **2h-2** cadangan PostgreSQL ke Backblaze B2 (base backup + WAL) dan uji pulih. Belum dikerjakan: database di laptop kini melayani publik tetapi **belum punya cadangan**; yang dicadangkan baru arsip payload mentah (ADR 0022).
+- **2h-3** jalur VM dengan k3s (Traefik, cloudflared di cluster, operator SOPS dan CNPG). Menunggu VM tetap.
+
+Terverifikasi di workspace asisten: lint, tipe, dan test; Worker di workerd dengan backend tiruan; `publik.sh setup` dengan API Cloudflare dan wrangler tiruan; `wrangler deploy --dry-run` menerima binding VPC; `docker compose config`. **Belum teruji:** akun Cloudflare sungguhan, izin sesi wrangler untuk membuat tunnel (ada jalur manual bila ditolak), WebSocket lewat Workers VPC, container profil `publik`, dan Vercel.
+
+Keempat image GHCR sudah publik (dicek 2 Jan 2027).
+
+Langkah di WSL: `make publik-setup`, `make publik`, `make publik-check`.
 
 ### Fase 2e-4, 2f, 2g: dua bahasa, putar ulang, dan kriteria rilis R1
 
