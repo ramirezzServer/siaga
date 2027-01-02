@@ -223,7 +223,8 @@ ringkas() {
     return 1
   fi
   # Setelah make reset cadangannya masih ada, tetapi bukan cadangan database ini.
-  if [[ "$(pgbackrest info --output=json | jq -r '.[0].db | last | ."system-id"')" != "$(sql 'select system_identifier from pg_control_system()')" ]]; then
+  # Tanpa jq: versi 1.6 di Debian 12 membulatkan angka 19 digit ini.
+  if [[ "$(pgbackrest info --output=json | grep -oE '"system-id":[0-9]+' | tail -1 | cut -d: -f2)" != "$(sql 'select system_identifier from pg_control_system()')" ]]; then
     echo "cadangan milik database lain; lihat docker logs siaga-cadangan-1"
     return 1
   fi
