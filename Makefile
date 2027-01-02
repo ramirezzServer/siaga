@@ -270,6 +270,23 @@ publik-check: ## Periksa jalur publik dari luar: tunnel, API, siaran, alamat ter
 publik-down: ## Turunkan dari internet; PostgreSQL, NATS, dan Garage tetap jalan
 	@scripts/publik.sh down
 
+##@ Cadangan database (ADR 0045)
+.PHONY: db-cadangan db-cadangan-info db-cadangan-baru db-pulih-uji db-pulih
+db-cadangan: ## Cadangkan PostgreSQL sekarang (JENIS=penuh untuk cadangan penuh); tanpa ini tetap berjalan tiap 24 jam
+	@scripts/db-cadangan.sh sekarang $(JENIS)
+
+db-cadangan-info: ## Keadaan dan daftar cadangan PostgreSQL
+	@scripts/db-cadangan.sh info
+
+db-pulih-uji: ## Uji pulih: pulihkan cadangan ke database sementara, bandingkan dengan yang berjalan, lalu buang
+	@scripts/db-cadangan.sh uji
+
+db-pulih: ## Ganti database dengan isi cadangan (WAKTU="2027-01-02 10:00:00+07" untuk titik waktu tertentu)
+	@scripts/db-cadangan.sh pulih "$(WAKTU)"
+
+db-cadangan-baru: ## Setelah make reset: cadangkan database yang sekarang sebagai pengganti yang lama
+	@scripts/db-cadangan.sh baru
+
 ##@ Kualitas
 .PHONY: gen lint lint-go test test-go test-integration core-load tiles-load realtime-load fuzz check
 gen: ## Generate ulang kode dari kontrak (proto + OpenAPI)

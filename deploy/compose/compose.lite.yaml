@@ -29,14 +29,29 @@ services:
     build:
       context: ../..
       dockerfile: deploy/images/postgres/Dockerfile
+      args:
+        TIMESCALEDB_VERSION: ${TIMESCALEDB_VERSION:-}
     image: siaga-postgres:local
     # Ikut menyala lagi bersama Docker Desktop selama belum `make down` (profil publik).
     restart: unless-stopped
+    # WAL dikirim ke cadangan setiap segmen penuh atau paling lama 5 menit (ADR
+    # 0045). Tanpa ARCHIVE_BACKUP_URL di .env perintahnya tidak melakukan apa pun.
+    command:
+      - postgres
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=siaga-pgbackrest wal "%p"
+      - -c
+      - archive_timeout=5min
+    # Saat berhenti PostgreSQL mengirim WAL terakhir dulu.
+    stop_grace_period: 1m
     env_file: ../../.env
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - pgsocket:/var/run/postgresql
     healthcheck:
       # Lewat TCP supaya server sementara initdb (hanya socket Unix) tidak dianggap siap.
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
@@ -44,6 +59,34 @@ services:
       timeout: 3s
       retries: 20
     shm_size: 256mb
+
+  # Cadangan terjadwal PostgreSQL ke Backblaze B2 (ADR 0045): memeriksa tiap 15
+  # menit, jadi yang terlewat selama laptop mati langsung dikejar. Membaca data
+  # lewat volume yang sama (hanya baca) dan perintah lewat socket Unix.
+  cadangan:
+    image: siaga-postgres:local
+    pull_policy: never
+    restart: unless-stopped
+    command: ["siaga-pgbackrest", "jadwal"]
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    environment:
+      POSTGRES_USER:
+      POSTGRES_DB:
+      ARCHIVE_BACKUP_URL:
+      ARCHIVE_BACKUP_S3_ACCESS_KEY_ID:
+      ARCHIVE_BACKUP_S3_SECRET_ACCESS_KEY:
+    volumes:
+      - pgdata:/var/lib/postgresql/data:ro
+      - pgsocket:/var/run/postgresql
+    logging:
+      options: { max-size: "10m", max-file: "3" }
+    depends_on:
+      postgres: { condition: service_healthy }
 
   nats:
     image: nats:2.11-alpine
@@ -264,6 +307,7 @@ networks:
 
 volumes:
   pgdata:
+  pgsocket:
   natsdata:
   garagemeta:
   garagedata:

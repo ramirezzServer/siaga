@@ -158,7 +158,7 @@ up() {
     echo "Catatan: WEB_ORIGIN kosong, jadi siaran langsung menolak web di internet sampai diisi."
   fi
   compose pull "${LAYANAN[@]}"
-  compose up -d --build --wait postgres nats garage
+  compose up -d --build --wait postgres nats garage cadangan
   # Tanpa --wait: migrasi selesai lalu berhenti, yang dianggap gagal oleh --wait.
   compose up -d "${LAYANAN[@]}"
   echo "Menyala. Tunggu ±30 detik, lalu: make publik-check"
@@ -170,7 +170,7 @@ down() {
 }
 
 check() {
-  local gagal=0 url=${PINTU_URL:-} kode isi sehat
+  local gagal=0 url=${PINTU_URL:-} kode isi sehat baris
   lulus() { echo "  ok     $1"; }
   salah() {
     echo "  GAGAL  $1"
@@ -221,6 +221,11 @@ check() {
     lulus "web di $WEB_ORIGIN mendapat data langsung"
   else
     salah "web di $WEB_ORIGIN tidak mendapat data" "Periksa CORE_API_URL di Vercel, lalu Redeploy (dibaca saat build)"
+  fi
+  if isi=$(compose exec -T cadangan siaga-pgbackrest ringkas 2>/dev/null); then
+    while IFS= read -r baris; do lulus "$baris"; done <<<"$isi"
+  else
+    salah "${isi:-container cadangan tidak jalan}" "Lihat: docker logs siaga-cadangan-1 dan docs/setup/cadangan-postgres.md"
   fi
   return "$gagal"
 }

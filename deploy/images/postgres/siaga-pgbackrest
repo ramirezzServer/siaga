@@ -1,0 +1,278 @@
+#!/usr/bin/env bash
+# Cadangan PostgreSQL SIAGA dengan pgBackRest (ADR 0045). Dipakai tiga pihak:
+#
+#   wal BERKAS          archive_command PostgreSQL (pgBackRest menuntut namanya ada di situ)
+#   ambil NAMA TUJUAN   restore_command saat pemulihan
+#   jadwal              proses utama container `cadangan`
+#   sekarang [penuh]    cadangkan sekarang juga (bawaan: selisih harian)
+#   pulih [WAKTU]       pulihkan ke PGDATA yang kosong
+#   ringkas             satu-dua baris keadaan; kode keluar 1 bila bermasalah
+#   info                daftar cadangan dari pgBackRest
+#   rantai-baru         terima database ini sebagai pengganti yang dicadangkan
+#
+# Tujuan diturunkan dari ARCHIVE_BACKUP_URL (ADR 0022): .../laptop/raw menjadi
+# .../laptop/postgres di bucket yang sama, dengan key yang sama. URL kosong
+# berarti cadangan mati dan database tetap jalan biasa.
+set -euo pipefail
+
+JEDA_PENUH=$((7 * 86400))
+JEDA_HARIAN=86400
+JEDA_PERIKSA=900
+DB=${POSTGRES_DB:-siaga}
+export PGDATA=${PGDATA:-/var/lib/postgresql/data} PGUSER=${POSTGRES_USER:-postgres}
+
+catat() { echo "cadangan: $*"; }
+
+# atur mengisi PGBACKREST_*; gagal bila cadangan belum disetel.
+atur() {
+  local url=${ARCHIVE_BACKUP_URL:-} jalur kueri bagian endpoint="" region="" host
+  [[ -n "$url" ]] || return 1
+  jalur=${url%%\?*}
+  [[ "$jalur" == */raw ]] || {
+    echo "cadangan: ARCHIVE_BACKUP_URL harus berakhiran /raw sebelum tanda tanya" >&2
+    exit 2
+  }
+  jalur=${jalur%/raw}/postgres
+  export PGBACKREST_STANZA=siaga PGBACKREST_PG1_PATH=$PGDATA PGBACKREST_PG1_USER=$PGUSER
+  export PGBACKREST_LOG_LEVEL_CONSOLE=warn PGBACKREST_LOG_LEVEL_STDERR=off PGBACKREST_LOG_LEVEL_FILE=off
+  export PGBACKREST_COMPRESS_TYPE=zst PGBACKREST_PROCESS_MAX=2 PGBACKREST_IO_TIMEOUT=30
+  # Berkas kecil digabung supaya jumlah transaksi object storage tetap kecil.
+  export PGBACKREST_REPO1_BUNDLE=y PGBACKREST_REPO1_BLOCK=y PGBACKREST_START_FAST=y
+  export PGBACKREST_REPO1_RETENTION_FULL=2
+  # Bila tujuan tidak terjangkau sampai 2 GiB WAL menumpuk, WAL dibuang supaya
+  # disk laptop tidak penuh. Cadangan berikutnya menutup celahnya.
+  export PGBACKREST_ARCHIVE_PUSH_QUEUE_MAX=2GiB
+  case "$jalur" in
+  file:///*) # dipakai uji di CI
+    export PGBACKREST_REPO1_TYPE=posix PGBACKREST_REPO1_PATH=${jalur#file://}
+    ;;
+  s3://*/*)
+    jalur=${jalur#s3://}
+    kueri=${url#*\?}
+    while IFS= read -r bagian; do
+      case "$bagian" in
+      endpoint=*) endpoint=${bagian#endpoint=} ;;
+      region=*) region=${bagian#region=} ;;
+      esac
+    done < <(tr '&' '\n' <<<"$kueri")
+    host=${endpoint#https://}
+    host=${host%/}
+    if [[ "$endpoint" != https://* || -z "$region" ]]; then
+      echo "cadangan: ARCHIVE_BACKUP_URL butuh endpoint=https://... dan region=..." >&2
+      exit 2
+    fi
+    if [[ -z "${ARCHIVE_BACKUP_S3_ACCESS_KEY_ID:-}" || -z "${ARCHIVE_BACKUP_S3_SECRET_ACCESS_KEY:-}" ]]; then
+      echo "cadangan: ARCHIVE_BACKUP_S3_* kosong di .env" >&2
+      exit 2
+    fi
+    if [[ "$host" == *:* ]]; then export PGBACKREST_REPO1_STORAGE_PORT=${host##*:}; fi
+    export PGBACKREST_REPO1_TYPE=s3 PGBACKREST_REPO1_S3_URI_STYLE=path
+    export PGBACKREST_REPO1_S3_ENDPOINT=${host%%:*} PGBACKREST_REPO1_S3_REGION=$region
+    export PGBACKREST_REPO1_S3_BUCKET=${jalur%%/*} PGBACKREST_REPO1_PATH=/${jalur#*/}
+    export PGBACKREST_REPO1_S3_KEY=$ARCHIVE_BACKUP_S3_ACCESS_KEY_ID
+    export PGBACKREST_REPO1_S3_KEY_SECRET=$ARCHIVE_BACKUP_S3_SECRET_ACCESS_KEY
+    ;;
+  *)
+    echo "cadangan: skema ARCHIVE_BACKUP_URL tidak dikenal (s3:// atau file:///)" >&2
+    exit 2
+    ;;
+  esac
+}
+wajib_atur() {
+  atur || {
+    echo "cadangan: ARCHIVE_BACKUP_URL kosong di .env. Jalankan make backup-setup." >&2
+    exit 3
+  }
+}
+
+sql() { psql -XAtq -v ON_ERROR_STOP=1 -d "$DB" -c "$1"; }
+
+# cadangan_json mencetak larik cadangan yang utuh, lama ke baru. Gagal bila
+# tujuan tidak terjangkau, supaya tidak terbaca sebagai "belum ada cadangan".
+cadangan_json() {
+  pgbackrest info --output=json | jq -ce '
+    if length == 0 then []
+    elif (.[0].status.code | IN(0, 1, 2)) then [.[0].backup[]? | select(.error != true)]
+    else error(.[0].status.message) end' 2>/dev/null
+}
+# umur JSON FILTER: detik sejak cadangan terakhir yang lolos filter; kosong bila tidak ada.
+umur() {
+  jq -r --argjson kini "$(date +%s)" "[.[] | select($2)] | last | if . then (\$kini - .timestamp.stop | floor) else empty end" <<<"$1"
+}
+
+# hak_hapus memastikan key boleh menghapus menurut nama. Setiap cadangan pgBackRest
+# menghapus satu penanda; bila ditolak, cadangan yang datanya sudah terkirim tetap
+# dianggap gagal dan penjadwal akan mengulang cadangan penuh terus-menerus.
+hak_hapus() {
+  local keluaran
+  if keluaran=$(echo uji | pgbackrest repo-put uji-hak 2>&1 && pgbackrest repo-rm uji-hak 2>&1) ||
+    [[ "$keluaran" != *403* ]]; then
+    return 0
+  fi
+  echo "$keluaran" >&2
+  catat "BERHENTI: key cadangan tidak boleh menghapus. Lihat docs/setup/cadangan-postgres.md, bagian Key." >&2
+  return 1
+}
+
+siapkan() {
+  local keluaran
+  # Cukup sekali per container; tanpa ini setiap putaran menambah transaksi B2.
+  [[ ! -f /tmp/siap ]] || return 0
+  if keluaran=$(pgbackrest stanza-create 2>&1); then
+    hak_hapus || return 1
+    touch /tmp/siap
+    return 0
+  fi
+  echo "$keluaran" >&2
+  if [[ "$keluaran" == *"do not match the database"* || "$keluaran" == *"does not match"* ]]; then
+    catat "BERHENTI: database ini bukan yang selama ini dicadangkan (misalnya setelah make reset)." >&2
+    catat "Ambil kembali yang lama: make db-pulih. Cadangkan yang ini sebagai gantinya: make db-cadangan-baru." >&2
+  fi
+  return 1
+}
+
+cadangkan() {
+  local jenis=$1 versi opsi=() mulai=$SECONDS
+  versi=$(sql "select extversion from pg_extension where extname = 'timescaledb'")
+  # Pemulihan butuh pustaka TimescaleDB dengan versi yang persis sama.
+  [[ -z "$versi" ]] || opsi+=("--annotation=timescaledb=$versi")
+  catat "mulai cadangan $jenis"
+  pgbackrest backup --type="$jenis" --no-expire-auto "${opsi[@]}"
+  catat "cadangan $jenis selesai dalam $((SECONDS - mulai)) detik"
+  # Terpisah: gagal menghapus yang lama tidak membatalkan cadangan baru.
+  pgbackrest expire || catat "PERINGATAN: cadangan lama belum bisa dihapus (lihat galat di atas)" >&2
+}
+
+putaran() {
+  local daftar penuh akhir
+  pg_isready -q || return 0
+  giliran
+  siapkan || return 1
+  daftar=$(cadangan_json) || {
+    catat "tujuan cadangan tidak terjangkau, dicoba lagi nanti" >&2
+    return 1
+  }
+  penuh=$(umur "$daftar" '.type == "full"')
+  akhir=$(umur "$daftar" 'true')
+  if [[ -z "$penuh" ]] || ((penuh >= JEDA_PENUH)); then
+    cadangkan full
+  elif ((akhir >= JEDA_HARIAN)); then
+    cadangkan diff
+  fi
+}
+
+jadwal() {
+  trap 'exit 0' TERM INT
+  if ! atur; then
+    catat "ARCHIVE_BACKUP_URL kosong, database TIDAK dicadangkan (make backup-setup)"
+    while :; do sleep 3600 & wait $!; done
+  fi
+  catat "aktif: penuh tiap 7 hari, selisih tiap 24 jam, WAL terus-menerus"
+  while :; do
+    # Subshell dengan set -e sendiri; `putaran || ...` akan mematikan set -e di dalamnya.
+    set +e
+    (set -e; putaran)
+    set -e
+    sleep "$JEDA_PERIKSA" & wait $!
+  done
+}
+
+pulih() {
+  local waktu=${1:-} versi opsi=(--type=default) pustaka
+  wajib_atur
+  if [[ -n "$(ls -A "$PGDATA" 2>/dev/null)" ]]; then
+    echo "cadangan: $PGDATA tidak kosong, pemulihan dibatalkan" >&2
+    exit 1
+  fi
+  versi=$(cadangan_json | jq -r 'last | if . then (.annotation.timescaledb // "") else error("belum ada cadangan") end')
+  pustaka=/usr/lib/postgresql/$PG_MAJOR/lib/timescaledb-$versi.so
+  if [[ -n "$versi" && ! -f "$pustaka" ]]; then
+    echo "cadangan: database memakai TimescaleDB $versi, image ini tidak membawanya." >&2
+    echo "Isi TIMESCALEDB_VERSION=$versi di .env, lalu ulangi." >&2
+    exit 1
+  fi
+  [[ -z "$waktu" ]] || opsi=(--type=time "--target=$waktu" --target-action=promote)
+  pgbackrest restore "${opsi[@]}" --recovery-option=restore_command='siaga-pgbackrest ambil %f "%p"'
+}
+
+# giliran menunggu cadangan lain di container ini selesai, misalnya yang dijadwalkan.
+giliran() {
+  exec 9>/tmp/siaga-cadangan.kunci
+  flock 9
+}
+
+lama() { # detik menjadi "3 menit", "5 jam", "2 hari"
+  if (($1 < 5400)); then echo "$(($1 / 60)) menit"
+  elif (($1 < 172800)); then echo "$(($1 / 3600)) jam"
+  else echo "$(($1 / 86400)) hari"; fi
+}
+
+ringkas() {
+  local daftar akhir ukuran gagal=0 wal macet tunggu
+  atur || {
+    echo "cadangan database belum disetel (make backup-setup)"
+    return 1
+  }
+  daftar=$(cadangan_json) || {
+    echo "tujuan cadangan database tidak terjangkau"
+    return 1
+  }
+  akhir=$(umur "$daftar" 'true')
+  if [[ -z "$akhir" ]]; then
+    echo "belum ada cadangan database"
+    return 1
+  fi
+  # Setelah make reset cadangannya masih ada, tetapi bukan cadangan database ini.
+  if [[ "$(pgbackrest info --output=json | jq -r '.[0].db | last | ."system-id"')" != "$(sql 'select system_identifier from pg_control_system()')" ]]; then
+    echo "cadangan milik database lain; lihat docker logs siaga-cadangan-1"
+    return 1
+  fi
+  ukuran=$(jq -r '[.[].info.repository.delta] | add / 1048576 | ceil' <<<"$daftar")
+  # Cadangan terakhir boleh tua sesaat setelah laptop dinyalakan; lewat 2 hari bermasalah.
+  ((akhir < 2 * JEDA_HARIAN)) || gagal=1
+  IFS='|' read -r macet wal < <(sql "select coalesce(last_failed_time > coalesce(last_archived_time, '-infinity'), false),
+    coalesce(extract(epoch from now() - last_archived_time)::int, -1) from pg_stat_archiver")
+  tunggu=$(find "$PGDATA/pg_wal/archive_status" -name '*.ready' | wc -l)
+  echo "cadangan database terakhir $(lama "$akhir") lalu, $(jq length <<<"$daftar") cadangan, $ukuran MiB"
+  if [[ "$macet" == t ]]; then
+    echo "WAL gagal dikirim, $tunggu segmen menunggu"
+    gagal=1
+  elif ((wal >= 0)); then
+    echo "WAL terakhir dikirim $(lama "$wal") lalu, $tunggu segmen menunggu"
+  fi
+  return "$gagal"
+}
+
+case "${1:-}" in
+wal)
+  atur || exit 0
+  exec pgbackrest archive-push "$2"
+  ;;
+ambil)
+  wajib_atur
+  exec pgbackrest archive-get "$2" "$3"
+  ;;
+jadwal) jadwal ;;
+sekarang)
+  wajib_atur
+  giliran
+  siapkan
+  if [[ "${2:-}" == penuh ]]; then cadangkan full; else cadangkan diff; fi
+  ;;
+pulih) pulih "${2:-}" ;;
+ringkas) ringkas ;;
+info)
+  wajib_atur
+  pgbackrest info
+  ;;
+rantai-baru)
+  wajib_atur
+  giliran
+  pgbackrest stanza-upgrade
+  cadangkan full
+  ;;
+*)
+  echo "Pakai: siaga-pgbackrest wal|ambil|jadwal|sekarang|pulih|ringkas|info|rantai-baru" >&2
+  exit 2
+  ;;
+esac

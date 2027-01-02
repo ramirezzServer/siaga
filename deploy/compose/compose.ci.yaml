@@ -1,0 +1,13 @@
+# Tambahan khusus CI di atas compose.lite.yaml: cadangan PostgreSQL ditulis ke
+# volume Docker (ARCHIVE_BACKUP_URL=file:///cadangan/raw), bukan Backblaze B2.
+services:
+  postgres:
+    volumes:
+      - uji-cadangan:/cadangan
+  cadangan:
+    volumes:
+      - uji-cadangan:/cadangan
+
+volumes:
+  uji-cadangan:
+    external: true

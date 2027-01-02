@@ -1,6 +1,7 @@
 **
 !infra/db/bootstrap/*.sql
 !deploy/images/postgres/initdb/*.sh
+!deploy/images/postgres/siaga-pgbackrest
 !services/**
 !libs/**
 !packages/**

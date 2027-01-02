@@ -37,5 +37,25 @@ RUN echo "shared_preload_libraries = 'timescaledb,pg_stat_statements'" \
 COPY infra/db/bootstrap/*.sql /docker-entrypoint-initdb.d/
 COPY deploy/images/postgres/initdb/*.sh /docker-entrypoint-initdb.d/
 
+# Cadangan (ADR 0045). Lapisan terpisah di akhir supaya lapisan ekstensi di atas
+# tetap dari cache: membangunnya ulang bisa menaikkan versi TimescaleDB, sedangkan
+# database yang sudah ada butuh pustaka versi lamanya.
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends pgbackrest jq; \
+    rm -rf /var/lib/apt/lists/*
+COPY --chmod=0755 deploy/images/postgres/siaga-pgbackrest /usr/local/bin/siaga-pgbackrest
+
+# Kosong = versi terbaru. Diisi saat memulihkan database yang dicadangkan dengan
+# versi TimescaleDB lain; `make db-pulih` menyebutkan nilainya bila perlu.
+ARG TIMESCALEDB_VERSION=
+RUN if [ -n "$TIMESCALEDB_VERSION" ]; then set -eux; \
+      apt-get update; \
+      apt-get install -y --no-install-recommends --allow-downgrades \
+        "timescaledb-2-loader-postgresql-${PG_MAJOR}=${TIMESCALEDB_VERSION}~*" \
+        "timescaledb-2-postgresql-${PG_MAJOR}=${TIMESCALEDB_VERSION}~*"; \
+      rm -rf /var/lib/apt/lists/*; \
+    fi
+
 # UID 999 = user postgres di image resmi; CloudNativePG menjalankannya sebagai 26 lewat securityContext.
 USER postgres
